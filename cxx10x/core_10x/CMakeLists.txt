@@ -22,18 +22,23 @@ endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Module)
 
-# Declare backward WITHOUT SOURCE_SUBDIR before FetchPybind11Deps so that
-# FetchContent_MakeAvailable builds it fully and creates Backward::Backward.
-include(FetchContent)
-FetchContent_Declare(
-        backward
-        GIT_REPOSITORY https://github.com/bombela/backward-cpp.git
-        GIT_TAG master
-        GIT_SHALLOW    TRUE
-)
-
 include(${XX_CMAKE_DIR}/FetchPybind11Deps.cmake)
 include(${XX_CMAKE_DIR}/PybindStubs.cmake)
+
+#-- cpptrace, for current_stacktrace(). RHEL 9 backports _dl_find_object into glibc 2.34 under the GLIBC_2.35
+#-- symbol version, so cpptrace's check finds it in the manylinux_2_34 image and the wheel would need glibc 2.35.
+set(HAS_DL_FIND_OBJECT OFF)
+#-- A Release module is stripped, so libdwarf would name no more frames than libdl, which spares fetching libdwarf and zstd
+if(NOT WIN32 AND CMAKE_BUILD_TYPE MATCHES "^(Release|MinSizeRel)$")
+    set(CPPTRACE_GET_SYMBOLS_WITH_LIBDL ON)
+endif()
+FetchContent_Declare(
+        cpptrace
+        GIT_REPOSITORY https://github.com/jeremy-rifkin/cpptrace.git
+        GIT_TAG        ${CPPTRACE_VERSION}
+        GIT_SHALLOW    TRUE
+)
+FetchContent_MakeAvailable(cpptrace)
 
 pybind11_add_module(py10x_kernel
         bnucleus.cpp
@@ -53,6 +58,7 @@ pybind11_add_module(py10x_kernel
         bcurve.cpp
         thread_context.cpp
         stack_check.cpp
+        debug.cpp
 )
 
 # Export all symbols so that classes exposed via pybind11 (their vtables and
@@ -67,8 +73,7 @@ set_target_properties(py10x_kernel PROPERTIES
         ENABLE_EXPORTS ON
 )
 
-target_include_directories(py10x_kernel PRIVATE ${backward_SOURCE_DIR})
-target_link_libraries(py10x_kernel PRIVATE Backward::Backward)
+target_link_libraries(py10x_kernel PRIVATE cpptrace::cpptrace)
 
 target_compile_definitions(py10x_kernel PRIVATE
         VERSION_INFO="${SKBUILD_PROJECT_VERSION_FULL}"
