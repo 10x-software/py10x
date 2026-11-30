@@ -83,7 +83,12 @@ BasicNode* XCache::find_or_create_node(BTraitable *obj, const BTrait* trait, int
     auto node = oc->find_node(trait, args);
     if (!node) {
         node = trait->create_node(node_type);
-        oc->insert_node(trait, node, args);
+        try {
+            oc->insert_node(trait, node, args);
+        } catch (...) {     //-- hashing args may raise
+            delete node;
+            throw;
+        }
 
         if (!import_from_parents)
             return node;

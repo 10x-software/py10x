@@ -238,7 +238,13 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
 
     def _collection_name_set(self, trait, value) -> RC:
         # Getter in C++ (BTraitable.collection_name); setter stays in Python — setters are not performance-critical.
-        self.id().collection_name = value
+        cls_name = self.__class__.__name__
+        if not self.s_custom_collection:    #-- as in the constructor: such a class has no collection name
+            return RC(False, f'{cls_name} has no custom collection: _collection_name may not be set') if value else RC_TRUE
+        obj_id = self.id()
+        if obj_id.value is not None and value != obj_id.collection_name:    #-- shared: the kernel's caches are keyed by it
+            return RC(False, f"{cls_name}._collection_name - cannot change the collection name of a shared object from '{obj_id.collection_name}' to '{value}'")
+        obj_id.collection_name = value
         return RC_TRUE
 
     @classmethod

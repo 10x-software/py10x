@@ -354,6 +354,45 @@ def test_custom_collection():
     assert x.v == 10
 
 
+def test_custom_collection_set():
+    class X(Traitable, custom_collection = True):
+        x: int = T(T.ID)
+        v: int = T()
+
+        @classmethod
+        def load_data(cls, id: ID) -> dict | None:
+            return None
+
+    with INTERACTIVE():
+        x                   = X(_collection_name = 'collA')    #-- not shared until share()
+        x._collection_name  = 'collB'
+        x.x                 = 1
+        x.v                 = 10
+        assert x.share(False)
+        assert x._collection_name == 'collB'
+        assert x.id() == ID('1', 'collB')
+        assert X(x = 1, _collection_name = 'collB').v == 10
+
+        with pytest.raises(RuntimeError, match = r"X\._collection_name - cannot change the collection name of a shared object from 'collB' to 'collC'"):
+            x._collection_name = 'collC'
+        x._collection_name = 'collB'
+        assert x.id() == ID('1', 'collB')
+        assert X(x = 1, _collection_name = 'collB').v == 10
+
+
+def test_collection_name_set_without_custom_collection():
+    class X(Traitable):
+        x: int = T(T.ID)
+
+    with CACHE_ONLY():
+        x = X(x = 1)
+        with pytest.raises(RuntimeError, match = 'X has no custom collection: _collection_name may not be set'):
+            x._collection_name = 'collB'
+        x._collection_name = None
+        assert not x._collection_name and not x.id().collection_name
+        assert x.xid()._equals(X(x = 1).xid())
+
+
 def test_declarative_indices():
     """Test the new s_indices declarative syntax, inheritance, and caching behavior."""
 

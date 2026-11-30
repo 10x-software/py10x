@@ -82,18 +82,20 @@ public:
         if (iter == end()) {
             nwa = new NodesWithArgs();
             insert({ trait, nwa });
-            auto node = trait->create_node(node_type);
-            nwa->insert({ args, node });
-            return node;
+        } else {
+            nwa = iter->second;
+            auto it = nwa->find(args);
+            if (it != nwa->end())
+                return it->second;
         }
 
-        nwa = iter->second;
-        auto it = nwa->find(args);
-        if (it != nwa->end())
-            return it->second;
-
         auto node = trait->create_node(node_type);
-        nwa->insert({ args, node });
+        try {
+            nwa->insert({ args, node });
+        } catch (...) {     //-- hashing args may raise
+            delete node;
+            throw;
+        }
         return node;
     }
 

@@ -44,7 +44,7 @@ struct std::equal_to<py::object> {
 
 template<>
 struct std::hash<py::object> {
-    std::size_t operator() (py::object const& key) const noexcept   { return py::hash(key); }
+    std::size_t operator() (py::object const& key) const   { return py::hash(key); }
 };
 
 template<>
@@ -54,7 +54,7 @@ struct std::equal_to<py::args> {
 
 template<>
 struct std::hash<py::args> {
-    std::size_t operator() (const py::args& key) const noexcept   { return py::hash(key); }
+    std::size_t operator() (const py::args& key) const   { return py::hash(key); }
 };
 
 class BTraitable;

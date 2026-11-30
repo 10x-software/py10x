@@ -439,3 +439,19 @@ def test_calc_values_and_aggregate():
         assert BTraitable.calc_and_aggregate(xs, 'doubled', sum) == 12
         assert BTraitable.calc_values_with_args(xs, 'doubled') == [2, 4, 6]
         assert BTraitable.calc_and_aggregate_with_args(xs, 'doubled', sum) == 12
+
+
+def test_unhashable_getter_argument_on_graph():
+    class X(Traitable):
+        name: str = RT(T.ID)
+        n: int    = RT()
+
+        def n_get(self, values):
+            return len(values)
+
+    with GRAPH_ON():
+        x = X(name = 'x')
+        for _ in range(2):
+            with pytest.raises(TypeError, match = 'unhashable'):
+                x.n([1, 2])
+        assert x.n((1, 2)) == 2

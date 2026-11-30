@@ -6,15 +6,15 @@
 #include "btraitable_class.h"
 #include "bnucleus.h"
 
-TID::TID(const BTraitableClass* cls, const py::object& id) : m_class(cls) {
-    m_id = id;
+TID::TID(const BTraitableClass* cls, const py::object& id) :
+    m_class(cls), m_id(id), m_id_value(id.attr("value")), m_coll_name(id.attr("collection_name")) {
     if (cls->is_custom_collection()) {
-        if (!py::bool_(coll_name()))
+        if (!py::bool_(m_coll_name))
             throw py::type_error(py::str("{}() requires _collection_name").format(cls->name()));
     }
-    else if (py::bool_(coll_name()))
+    else if (py::bool_(m_coll_name))
         throw py::type_error(py::str("{}() _collection_name may not be provided").format(cls->name()));
-    m_hash = compute_hash(m_class, m_id);
+    m_hash = compute_hash();
 }
 
 TID TID::copy_valid() const {
