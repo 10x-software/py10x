@@ -33,11 +33,11 @@ class Recursive(Traitable):
 
     def s_set(self, trait, value) -> RC:
         self.u = value
-        return self.raw_set_trait_value(trait, value)
+        raise AssertionError('unreachable: the s/u setter recursion never returns')
 
     def u_set(self, trait, value) -> RC:
         self.s = value
-        return self.raw_set_trait_value(trait, value)
+        raise AssertionError('unreachable: the s/u setter recursion never returns')
 
     def choice_choices(self, trait) -> tuple:
         return self.get_choices(trait)
