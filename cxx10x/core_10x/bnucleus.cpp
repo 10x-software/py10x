@@ -3,6 +3,7 @@
 //
 
 #include "bnucleus.h"
+#include "stack_check.h"
 
 #include <algorithm>
 #include <string>
@@ -10,6 +11,7 @@
 #include <vector>
 
 py::object BNucleus::deserialize_record(const py::dict& record) {
+    check_stack();
     auto XNone = PyLinkage::XNone();
     auto record_type = PyLinkage::dict_get(record, TYPE_TAG());
     if (record_type.is(XNone))
@@ -55,6 +57,7 @@ py::object deserialize_pickle_record(const py::object& data_type, const py::obje
 }
 
 py::object BNucleus::serialize_any(const py::object& value, bool embed) {
+    check_stack();
     auto cls = PyLinkage::type(value);
 
     //-- 1. Check if there's a built-in serializer
@@ -100,6 +103,7 @@ py::object BNucleus::deserialize_any(const py::object& value) {
 }
 
 py::object BNucleus::serialize_any_typeless(const py::object& value, bool embed) {
+    check_stack();
     auto cls = PyLinkage::type(value);
 
     //-- 1. Check if there's a built-in serializer
@@ -184,6 +188,7 @@ py::object BNucleus::ordered_set(const py::object& set) {
 }
 
 py::object BNucleus::deserialize_list(const py::object& list) {
+    check_stack();
     auto seq = list.cast<py::sequence>();
     auto n = seq.size();
     py::list res;
