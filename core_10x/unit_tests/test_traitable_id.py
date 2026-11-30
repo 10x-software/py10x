@@ -367,3 +367,34 @@ class Flagged(Traitable):
 @pytest.mark.parametrize('on, expected', [(True, 'a|1'), (False, 'a|0')])
 def test_bool_id_part(on, expected):
     assert Flagged(name = 'a', on = on).id().value == expected
+
+
+#----------------------------------------------------------------------------
+#   Float IDs
+#----------------------------------------------------------------------------
+
+
+class Priced(Traitable):
+    name: str   = RT(T.ID)
+    px: float   = RT(T.ID)
+    qty: int    = RT()
+
+
+@pytest.mark.parametrize('px, expected', [
+    (1,             'a|1.0'),
+    (1.0,           'a|1.0'),
+    (1.5,           'a|1.5'),
+    (0,             'a|0'),
+    (0.0,           'a|0'),
+    (-0.0,          'a|0'),
+    (float('nan'),  'a|nan'),
+    (float('inf'),  'a|inf'),
+])
+def test_float_id_part(px, expected):
+    assert Priced(name = 'a', px = px).id().value == expected
+
+
+@pytest.mark.parametrize('first, second', [(1, 1.0), (0, -0.0)])
+def test_equal_floats_share_values(first, second):
+    Priced(name = 'a', px = first).qty = 7
+    assert Priced(name = 'a', px = second).qty == 7

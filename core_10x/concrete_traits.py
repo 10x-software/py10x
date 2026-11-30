@@ -86,7 +86,7 @@ class float_trait(primitive_trait, data_type = float):
         return data_type is float or data_type is int
 
     def to_id(self, v) -> str:
-        return str(float(v))
+        return '0' if v == 0 else str(float(v))     #-- v == 0 is True for 0, 0.0 and -0.0
 
 class str_trait(primitive_trait, data_type = str):
     s_ui_hint = Ui.line(align_h = -1)
