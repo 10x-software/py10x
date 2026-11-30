@@ -223,8 +223,9 @@ collection-wide (no document-level grant).
 - A login that can `UPDATE` `VaultUser` (stock Mongo `xxUser`, or setup-roles not
   run) can replace `public_key` and intercept later grants.
 - On Mongo, a worker can `INSERT` a `VaultUser` for another `user_id` and
-  `INSERT`/`UPDATE` any accessor. Operator: confirm `xx-user-status` before grant
-  (below). Future: per-user collections (§5).
+  `INSERT`/`UPDATE` any accessor. Operator: put the vault on PostgreSQL, or on
+  Mongo confirm `xx-user-status` before grant (below). Future: per-user
+  collections (§5).
 
 **Operator mitigations.**
 - Issue each vault-DB account to exactly one person or service, named as their OS
@@ -238,6 +239,10 @@ collection-wide (no document-level grant).
   `infra_10x.mongodb_utils.create_xx_user` on the vault. Issue `--vault-admin`
   during deployment (Part I); issue `--worker` per account during onboarding
   (Part II step 2).
+- Put the vault on PostgreSQL, where RLS limits each worker's writes to its own
+  `VaultUser` and accessor rows. On Mongo, any worker can register another
+  identity or rewrite any accessor until per-user collections exist (§5); a
+  deployment that keeps the vault there accepts that.
 - Before granting resource credentials on Mongo, confirm the user completed
   `xx-user-init` successfully — e.g. they email `xx-user-status` output out
   of band. That does not stop a worker from pre-registering another identity,
