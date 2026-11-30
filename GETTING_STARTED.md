@@ -1840,7 +1840,18 @@ with MongoStore.instance(hostname="localhost", dbname="myapp"):
     assert people[0].last_name == "Smith"
     assert people[1].first_name == "Bob"
     assert people[1].last_name == "Johnson"
+
+    # Loading again: reload=False keeps an unsaved value, the default replaces it
+    person1.dob = date(1991, 1, 1)
+    Person.load_many(f(_id=IN(person_ids)), reload=False)
+    assert person1.dob == date(1991, 1, 1)
+    Person.load_many(f(_id=IN(person_ids)))
+    assert person1.dob == date(1990, 5, 15)
 ```
+
+`load` and `load_many` refresh objects that are already in memory: their stored traits get the store's values, and values
+set but not saved are lost. Pass `reload=False` to keep those objects as they are; a `load_many` filter still matches
+stored values.
 
 #### Filters
 
