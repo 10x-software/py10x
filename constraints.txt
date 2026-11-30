@@ -42,7 +42,7 @@ blpapi==3.26.10.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscrip
     # via py10x-fin-base
 boolean-py==5.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via license-expression
-bottle==0.13.4 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+bottle==0.13.5 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via pywebview
 cattrs==24.1.3 ; python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten'
     # via requests-cache
@@ -80,7 +80,7 @@ contourpy==1.3.3 ; python_full_version >= '3.11.5' and python_full_version < '3.
     # via matplotlib
 contourpy==1.4.0 ; python_full_version >= '3.12' and sys_platform != 'emscripten'
     # via matplotlib
-coverage==7.17.5 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+coverage==7.18.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via pytest-cov
 crawlerdetect==0.4.3 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rio-ui
@@ -94,7 +94,7 @@ curl-cffi==0.17.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscrip
     # via yfinance
 cycler==0.12.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via matplotlib
-cython==3.3.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+cython==3.3.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
 depgather==0.5.0 ; python_full_version >= '3.12' and sys_platform != 'emscripten'
     # via licensecheck
@@ -114,7 +114,7 @@ fastapi==0.161.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscript
     # via rio-ui
 fhconfparser==2024.1 ; python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten'
     # via licensecheck
-fonttools==4.68.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+fonttools==4.69.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via matplotlib
 gitignore-parser==0.1.13 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rio-ui
@@ -196,9 +196,9 @@ loguru==0.8.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   depgather
     #   licensecheck
-lxml==6.1.3 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+lxml==6.2.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via yfinance
-markdown==3.11.3 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+markdown==3.11.4 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via licensecheck
 markdown-it-py==4.3.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rich
@@ -217,11 +217,11 @@ more-itertools==11.2.1 ; python_full_version >= '3.11.5' and sys_platform != 'em
     #   jaraco-functools
 multidict==7.2.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via yarl
-multipart==2.0.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+multipart==2.0.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rio-ui
 mypy-extensions==1.2.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via isort
-narwhals==2.29.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+narwhals==2.30.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   rio-ui
     #   xbbg
@@ -253,7 +253,7 @@ ordered-set==4.1.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscri
     # via
     #   introspection
     #   rio-ui
-packaging==26.3 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+packaging==26.4 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   hatchling
     #   ibis-framework
@@ -286,7 +286,7 @@ pillow==13.0.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten
     # via
     #   matplotlib
     #   rio-ui
-platformdirs==4.14.8 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+platformdirs==4.14.9 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   licensecheck
     #   requests-cache
@@ -299,9 +299,9 @@ pluggy==1.7.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     #   hatchling
     #   pytest
     #   pytest-cov
-polars==2.1.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+polars==2.2.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
-polars-runtime-32==2.1.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+polars-runtime-32==2.2.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via polars
 propcache==0.5.4 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via yarl
@@ -338,9 +338,9 @@ pygments==2.21.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscript
     # via
     #   pytest
     #   rich
-pymongo==4.20.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+pymongo==4.20.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
-pyobjc-core==13.0 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
+pyobjc-core==13.1 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     # via
     #   pyobjc-framework-cocoa
     #   pyobjc-framework-quartz
@@ -348,20 +348,20 @@ pyobjc-core==13.0 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     #   pyobjc-framework-uniformtypeidentifiers
     #   pyobjc-framework-webkit
     #   pywebview
-pyobjc-framework-cocoa==13.0 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
+pyobjc-framework-cocoa==13.1 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     # via
     #   pyobjc-framework-quartz
     #   pyobjc-framework-security
     #   pyobjc-framework-uniformtypeidentifiers
     #   pyobjc-framework-webkit
     #   pywebview
-pyobjc-framework-quartz==13.0 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
+pyobjc-framework-quartz==13.1 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     # via pywebview
-pyobjc-framework-security==13.0 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
+pyobjc-framework-security==13.1 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     # via pywebview
-pyobjc-framework-uniformtypeidentifiers==13.0 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
+pyobjc-framework-uniformtypeidentifiers==13.1 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     # via pywebview
-pyobjc-framework-webkit==13.0 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
+pyobjc-framework-webkit==13.1 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     # via pywebview
 pyparsing==3.3.3 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via matplotlib
@@ -487,7 +487,7 @@ tomli==2.5.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     #   depgather
     #   fhconfparser
     #   licensecheck
-tomlkit==0.15.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+tomlkit==0.15.3 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   hatchling
     #   py10x-core
@@ -544,7 +544,7 @@ uuid6==2025.0.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripte
     # via
     #   py10x-core
     #   py10x-kernel
-uv==0.13.9 ; python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten'
+uv==0.13.10 ; python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten'
     # via
     #   licensecheck
     #   py10x-core
