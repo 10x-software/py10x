@@ -27,7 +27,7 @@ If either applies, install one of:
 - **macOS**: Xcode Command Line Tools (Clang) or GCC 10+
 - **Windows**: MSVC 2022+ (Visual Studio 2022 Build Tools or full IDE) with the *Desktop development with C++* workload
 
-The build also fetches pybind11 and backward-cpp from GitHub, so it needs `git` and network access. On Windows it
+The build also fetches pybind11 and cpptrace from GitHub, so it needs `git` and network access. On Windows it
 uses the MSVC 14.44 toolset (`v143,version=14.44`), which must be installed: py10x extension modules built with
 different MSVC versions are not ABI-compatible.
 

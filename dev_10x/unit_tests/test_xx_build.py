@@ -146,7 +146,7 @@ def test_inner_uv_calls_drop_the_wrappers_virtual_env(tmp_path, uv_calls, monkey
 
 def test_clean_removes_read_only_files(tmp_path, uv_calls):
     """Git pack files from CMake FetchContent are read-only; Windows rmtree cannot delete them as is."""
-    pack = tmp_path / 'build' / 'py10x-build' / '_deps' / 'backward-src' / '.git' / 'objects' / 'pack' / 'pack-1.idx'
+    pack = tmp_path / 'build' / 'py10x-build' / '_deps' / 'pybind11-src' / '.git' / 'objects' / 'pack' / 'pack-1.idx'
     pack.parent.mkdir(parents = True)
     pack.write_bytes(b'x')
     pack.chmod(stat.S_IREAD)

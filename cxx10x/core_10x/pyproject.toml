@@ -48,6 +48,9 @@ editable.verbose = false
 sdist.cmake = true
 sdist.include = ["cmake/"]
 sdist.exclude = [".idea/", "cmake-build-*/"]
+#-- the kernel's own files are all at the root; subdirectories hold what cpptrace's install rules add (headers, static
+#-- libraries, CMake package files), under include/, lib/ or lib64/ depending on the platform
+wheel.exclude = ["/*/"]
 
 [tool.scikit-build.cmake.define]
 XX_CXX_SANITIZERS = {env = "XX_CXX_SANITIZERS", default = "OFF"}
