@@ -167,6 +167,19 @@ void BTraitableProcessor::check_value(BTraitable *obj, const BTrait *trait, cons
         throw py::type_error(py::str("{}.{} ({}) - invalid value '{}'").format(obj->class_name(), trait->name(), trait->data_type(), value));
 }
 
+//-- a failed RC, not an exception: a constructor given such a value throws it, as for any failed set
+//-- checked in raw_set_trait_value, the one place every set ends in: a setter is still called and may set other traits
+static py::object read_only_rc(BTraitable *obj, const BTrait *trait) {
+    BRC rc;
+    (void)rc.add_error(py::str("{}.{} - a READ_ONLY trait may not be set in the scope its object lives in").format(obj->class_name(), trait->name()));
+    return rc();
+}
+
+//-- a set writes into this processor's cache: in the object's own scope it would replace the real value, below it is a what-if
+bool BTraitableProcessor::is_read_only_here(const BTraitable *obj, const BTrait *trait) const {
+    return trait->flags_on(BTraitFlags::READ_ONLY) && obj->origin_cache_is(cache());
+}
+
 py::object BTraitableProcessor::set_trait_value(BTraitable *obj, const BTrait *trait, const py::object& value) {
     if (trait->flags_on(BTraitFlags::ID) && obj->tid().is_valid() && obj->is_set(trait)) {
         const auto trait_value=get_trait_value(obj, trait);
@@ -226,10 +239,16 @@ public:
     }
 
     py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+        if (is_read_only_here(obj, trait))
+            return read_only_rc(obj, trait);
+
         return trait->proc()->raw_set_value_off_graph(this, obj, trait, value);
     }
 
     py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const final {
+        if (is_read_only_here(obj, trait))
+            return read_only_rc(obj, trait);
+
         return trait->proc()->raw_set_value_off_graph(this, obj, trait, value, args);
     }
 
@@ -298,10 +317,16 @@ public:
     }
 
     py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const override {
+        if (is_read_only_here(obj, trait))
+            return read_only_rc(obj, trait);
+
         return trait->proc()->raw_set_value_on_graph(this, obj, trait, value);
     }
 
     py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const override {
+        if (is_read_only_here(obj, trait))
+            return read_only_rc(obj, trait);
+
         return trait->proc()->raw_set_value_on_graph(this, obj, trait, value, args);
     }
 
