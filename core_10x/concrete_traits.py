@@ -85,6 +85,8 @@ class float_trait(primitive_trait, data_type = float):
     def is_acceptable_type(self, data_type: type) -> bool:
         return data_type is float or data_type is int
 
+    def to_id(self, v) -> str:
+        return str(float(v))
 
 class str_trait(primitive_trait, data_type = str):
     s_ui_hint = Ui.line(align_h = -1)
