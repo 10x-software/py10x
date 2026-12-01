@@ -135,6 +135,38 @@ def test_nucleus_eq_different_type():
     assert n != 'x'
 
 
+class _SubNucleus(_SimpleNucleus):
+    pass
+
+
+class _PairNucleus(_SimpleNucleus):
+    def __init__(self, v, w = 0):
+        super().__init__(v)
+        self._w = w
+
+    @classmethod
+    def same_values(cls, value1, value2) -> bool:
+        return value1._v == value2._v and value1._w == value2._w    #-- breaks on a value of another class
+
+
+def test_nucleus_class_is_part_of_eq_and_hash():
+    a, sub = _SimpleNucleus('x'), _SubNucleus('x')
+    assert (a == sub) is False and (a != sub) is True
+    assert (sub == a) is False
+    assert hash(a) != hash(sub)
+    assert len({a, sub, _SimpleNucleus('x')}) == 2
+
+
+def test_nucleus_equal_values_hash_alike():
+    assert hash(_SimpleNucleus('x')) == hash(_SimpleNucleus('x'))
+    assert {_SimpleNucleus('x'): 1}[_SimpleNucleus('x')] == 1
+
+
+def test_nucleus_eq_other_class_does_not_reach_same_values():
+    assert (_PairNucleus('x') == _SimpleNucleus('x')) is False
+    assert (_PairNucleus('x') != _SimpleNucleus('x')) is True
+
+
 #----------------------------------------------------------------------------
 #   to_id defaults to to_str
 #----------------------------------------------------------------------------

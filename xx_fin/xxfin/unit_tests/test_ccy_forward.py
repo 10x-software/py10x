@@ -44,13 +44,13 @@ class TestCcyForward:
             snapshot        = self.pc.snapshot,
         )
 
-    @pytest.mark.usefixtures('cxx_or_py_zero_rate_curve')
+    @pytest.mark.usefixtures('cxx_or_py_fin_instrument')
     def test_price(self):
         for d, ufwd, gfwd in zip(self.days, self.usd_fwds, self.gbp_fwds, strict = True):
             assert ufwd.price == self.usd_zrc.payload.discount_factor(d, self.today)
             assert gfwd.price == self.gbp_zrc.payload.discount_factor(d, self.today)
 
-    @pytest.mark.usefixtures('cxx_or_py_zero_rate_curve')
+    @pytest.mark.usefixtures('cxx_or_py_fin_instrument')
     def test_price_to_pricing_date(self):
         pd                      = date(2026, 7, 10)      ## after inday, before the others
         self.pc.pricing_date    = pd

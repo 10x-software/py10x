@@ -1,5 +1,6 @@
 from datetime import date
 
+from core_10x.exec_control import UPWARD_DEPS_OFF
 from core_10x.traitable import RC, RC_TRUE, RT, AnonymousTraitable, Any, T, Traitable
 from py10x_kernel import BCurve, BDateCurve
 from py10x_kernel import IPKind as IP_KIND  # noqa: N814
@@ -112,10 +113,13 @@ class DateCurve(AnonymousTraitable):
             self.reset()
 
     def apply_curve_params(self):
-        curve   = self.bcurve
-        params  = self.params
-        curve.set_ip_kind(params.ip_kind)
-        fill = params.fill_value
+        curve = self.bcurve
+        with UPWARD_DEPS_OFF():     #-- a sync, as in py_curve.update(): a getter building a curve must not depend on the params it then sets
+            params  = self.params
+            ip_kind = params.ip_kind
+            fill    = params.fill_value
+
+        curve.set_ip_kind(ip_kind)
         if isinstance(fill, tuple):
             curve.set_flat(fill[0], fill[1])
         else:
