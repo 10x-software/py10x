@@ -37,11 +37,20 @@ class NamedConstant(Nucleus):
         self.label  = label
         self.value  = value
 
+    #-- a member is identified by its name and the class that first declared it: a subclass's copy (StatusEx.ACTIVE)
+    #-- equals the base's (Status.ACTIVE), while a same-named member of an unrelated class (Signal.RED vs Color.RED) does not
+    def defined_in(self) -> type[NamedConstant]:
+        cls = self.__class__
+        return cls.s_defined_in.get(self.name, cls)
+
     def __eq__(self, other):
-        return self.name == other.name
+        return isinstance(other, NamedConstant) and self.name == other.name and self.defined_in() is other.defined_in()
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
 
     def __hash__(self):
-        return hash(self.name)
+        return hash((self.defined_in(), self.name))
 
     def __deepcopy__(self, memo = None):
         return self
@@ -126,6 +135,7 @@ class NamedConstant(Nucleus):
     #===================================================================================================================
 
     s_dir: dict[str, NamedConstant] = {}
+    s_defined_in: dict[str, type]   = {}    #-- member name -> the class that first declared it
     s_reverse_dir                   = {}
     s_data_type                     = None
     s_default_labels                = False
@@ -139,7 +149,8 @@ class NamedConstant(Nucleus):
         symbols_from            = None,     #-- a class or tuple of classes whose UPPERCASE attributes populate s_dir
                                                 # if provided, the cls' UPPERCASE attrs do NOT populate s_dir
     ):
-        sdir = cls.s_dir = {name: cls(cdef.name, cdef.label, cdef.value) for name, cdef in cls.s_dir.items()}
+        sdir        = cls.s_dir = {name: cls(cdef.name, cdef.label, cdef.value) for name, cdef in cls.s_dir.items()}
+        defined_in  = cls.s_defined_in = dict(cls.s_defined_in)
 
         if default_labels is not None:
             cls.s_default_labels = default_labels
@@ -195,6 +206,9 @@ class NamedConstant(Nucleus):
                     assert issubclass(dt, data_type), f'{cls}.{name} must be a subclass of {data_type}'
 
                 sdir[name] = cdef
+
+        for name in sdir:
+            defined_in.setdefault(name, cls)
 
         cls.s_data_type = data_type
         if getattr(data_type, '__hash__', None):    #-- check if data_type is hashable and build the reverse dir if so
@@ -307,6 +321,7 @@ class EnumBits(NamedConstant):
         cls.s_last_flag = cls.s_last_flag
         super().__init_subclass__(**kwargs)
         setattr(cls, NO_FLAGS_TAG, cls(name = NO_FLAGS_TAG, value = 0x0))
+        cls.s_defined_in.setdefault(NO_FLAGS_TAG, cls)
 
     @classmethod
     def next_auto_value(cls):

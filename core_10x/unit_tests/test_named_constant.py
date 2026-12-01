@@ -98,6 +98,45 @@ def test_enum_and_enum_bits_operations():
     assert Permissions.from_any_xstr(()).value == none_const.value
 
 
+def test_same_name_of_unrelated_classes_is_not_equal():
+    class Color(NamedConstant):
+        RED = ()
+
+    class Signal(NamedConstant):
+        RED = ()
+
+    assert (Color.RED == Signal.RED) is False and (Color.RED != Signal.RED) is True
+    assert hash(Color.RED) != hash(Signal.RED)
+    assert len({Color.RED, Signal.RED}) == 2
+    assert Color.RED != 'RED'
+
+
+def test_subclass_member_equals_base_member():
+    #-- a subclass re-creates the base's members: they stay the same constants, defined in the base
+    class Base(NamedConstant):
+        A = ()
+
+    class Sub(Base):
+        B = ()
+
+    assert Sub.A is not Base.A
+    assert (Sub.A == Base.A) is True and (Sub.A != Base.A) is False
+    assert hash(Sub.A) == hash(Base.A)
+    assert Sub.A.defined_in() is Base and Sub.B.defined_in() is Sub
+
+    class Bits(EnumBits):
+        X = ()
+        Y = ()
+
+    class BitsEx(Bits):
+        Z = ()
+
+    assert BitsEx.NONE == Bits.NONE
+    xy1, xy2 = Bits.from_str('X|Y'), Bits.from_str('X|Y')
+    assert xy1 is not xy2
+    assert (xy1 == xy2) is True and (xy1 != xy2) is False
+
+
 def test_error_code_formatting():
     class MyErrors(ErrorCode):
         NOT_FOUND       = 'Item {0} not found'

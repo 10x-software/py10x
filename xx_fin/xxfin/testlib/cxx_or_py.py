@@ -4,6 +4,7 @@ import pytest
 import xxcommon.curve
 
 import xxfin.cxx_rate_curve
+import xxfin.cxx_zrc_bootstrap
 import xxfin.day_count_convention
 import xxfin.ir_compounding
 import xxfin.ir_zero_rate_curve
@@ -24,6 +25,7 @@ _SWAPPED_MODULES = (
     xxfin.py_rate_curve,
     xxfin.cxx_rate_curve,
     xxfin.rate_curve,
+    xxfin.cxx_zrc_bootstrap,
     xxfin.zrc_bootstrap,
     xxfin.ir_zero_rate_curve,
 )
@@ -44,10 +46,12 @@ def cxx_or_py_rates_curve(use_cxx, cxx_or_py_cxx_rate_curve):
 def cxx_or_py_zero_rate_curve(use_cxx, cxx_or_py_rates_curve):
     #-- ZeroRateCurve methods read RateCurve and solve_* from the module globals, so the class object
     #-- other modules imported before this reload picks up the swap as well
+    importlib.reload(xxfin.cxx_zrc_bootstrap)     #-- else its compounding_apply is the py one, given cxx COMPOUNDING members
     importlib.reload(xxfin.zrc_bootstrap)
     importlib.reload(xxfin.ir_zero_rate_curve)
     from xxfin import cxx_zrc_bootstrap, py_zrc_bootstrap
 
+    assert cxx_zrc_bootstrap.compounding_apply is xxfin.ir_compounding.compounding_apply
     assert xxfin.ir_zero_rate_curve.RateCurve is xxfin.rate_curve.RateCurve
     assert xxfin.ir_zero_rate_curve.solve_swap is (cxx_zrc_bootstrap if use_cxx else py_zrc_bootstrap).solve_swap
     yield
