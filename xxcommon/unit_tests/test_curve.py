@@ -203,6 +203,31 @@ class TestDateCurve:
         mid_date = d1 + (d2 - d1) / 2
         assert dc.value(mid_date) == pytest.approx(5.0)
 
+    def test_built_in_a_getter_on_graph(self, curve_mod):
+        """Syncing the curve to its params must not make the getter depend on the params it then sets."""
+        from core_10x.exec_control import GRAPH_ON
+        from core_10x.traitable import RT, T, Traitable
+
+        DateCurve   = curve_mod.DateCurve
+        d1          = date(2023, 1, 1)
+        d2          = date(2023, 1, 11)
+
+        class CurveHolder(Traitable):
+            name: str       = RT(T.ID)
+            curve: object   = RT()
+
+            def curve_get(self):
+                res = DateCurve()
+                res.update(d1, 1.0)
+                res.update(d2, 2.0)
+                res.beginning_of_time = res._to_number(d1)
+                res.set_curve_params_to_flat_extrapolate()
+                return res
+
+        with GRAPH_ON():
+            curve = CurveHolder(name = 'x').curve
+            assert curve.value(date(2024, 1, 1)) == pytest.approx(2.0)
+
     def test_construct_from_dates_and_values(self, curve_mod, curve_backend):
         """Construction kwargs ``dates=`` / ``values=`` (see xxfin date_curve_test)."""
         DateCurve   = curve_mod.DateCurve
