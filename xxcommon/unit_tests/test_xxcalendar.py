@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
-from core_10x.exec_control import CACHE_ONLY
+from core_10x.exec_control import CACHE_ONLY, GRAPH_ON
 
 from xxcommon.xxcalendar import Calendar, CalendarAdjustment, CalendarNameParser
 
@@ -169,6 +169,20 @@ class TestCalendarAdjustment:
             assert date(2025, 1, 1) not in nwds  # removed
             assert date(2025, 1, 15) in nwds  # added
             assert date(2025, 12, 25) in nwds  # kept from base
+
+    def test_adjustment_leaves_base_calendar_unchanged(self):
+        """On the graph the base calendar's set is cached, so an adjustment applied to it in place stuck."""
+        new_year, jan_15, jul_4, xmas = date(2025, 1, 1), date(2025, 1, 15), date(2025, 7, 4), date(2025, 12, 25)
+        with CACHE_ONLY(), GRAPH_ON():
+            base = Calendar(_replace = True, name = 'BASE', non_working_days = [new_year, xmas])
+            CalendarAdjustment(_replace = True, name = 'ADJ', add_days = [jan_15], remove_days = [new_year])
+            CalendarAdjustment(_replace = True, name = 'ADJ2', add_days = [jul_4])
+            assert not base.is_bizday(new_year)
+
+            assert Calendar(name = 'BASE', adjusted_for = 'ADJ').non_working_days == [jan_15, xmas]
+            assert not base.is_bizday(new_year)
+            assert base.is_bizday(jan_15)
+            assert Calendar(name = 'BASE', adjusted_for = 'ADJ2').non_working_days == [new_year, jul_4, xmas]
 
 
 class TestCalendar:
