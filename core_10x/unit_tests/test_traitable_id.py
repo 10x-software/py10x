@@ -221,6 +221,27 @@ def test_unshared_traitable_cannot_be_put_in_a_set():
         assert hash(pending) == hash(R(name = 'landed'))
 
 
+def test_same_id_of_different_classes_is_not_equal():
+    """The class is part of a traitable's identity, as in the kernel's TID: same ID value and collection, different class."""
+
+    class A(Traitable):
+        name: str = RT(T.ID)
+
+    class B(Traitable):
+        name: str = RT(T.ID)
+
+    class C(A):
+        pass
+
+    a, b, c = A(name = 'x'), B(name = 'x'), C(name = 'x')
+    assert a.id() == b.id() == c.id()
+    assert a != b and a != c
+    assert hash(a) != hash(b) and hash(a) != hash(c)
+    assert len({a, b, c}) == 3
+    assert a == A(name = 'x') and hash(a) == hash(A(name = 'x'))
+    assert A.same_values(a, 'x')
+
+
 class _PendingId(Traitable):
     a: int = RT(T.ID)
     b: int = RT(T.ID)

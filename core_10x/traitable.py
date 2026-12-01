@@ -421,7 +421,7 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
         return (t for t in cls.s_dir.values() if (not flags_on or t.flags_on(flags_on)) and not t.flags_on(flags_off))
 
     def __hash__(self):
-        return hash(self.id())
+        return hash((self.__class__, self.id()))     #-- class is part of identity, as in the kernel's TID
 
     @classmethod
     def trait(cls, trait_name: str, throw: bool = False) -> Trait:
@@ -741,7 +741,7 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
         if type(value2) is str:
             return value1.id().value == value2
 
-        return value1.id() == value2.id()
+        return type(value1) is type(value2) and value1.id() == value2.id()
 
     #===================================================================================================================
     #   Storage related methods
