@@ -16,6 +16,7 @@ from core_10x.traitable import Traitable
 
 import rio
 import ui_10x.platform_interface as i
+from rio.observables.observable_property import AttributeBinding
 from ui_10x.rio.style_sheet import StyleSheet
 
 if TYPE_CHECKING:
@@ -204,18 +205,37 @@ class DynamicComponent(rio.Component):
         self.key = f'dc_{id(self.builder)}'
 
     def build(self) -> rio.Component:
-        assert self.builder, 'DynamicComponent has no builder'
+        builder = self.builder
+        assert builder, 'DynamicComponent has no builder'
         with session_context(self.session):
-            subcomponent = self.builder.build()
-            if not self.builder.component:
-                self.builder.component      = self
-                self.builder.subcomponent   = subcomponent
+            built = builder.build()
+            if not builder.component:
+                builder.component = self
             else:
-                assert self.builder.component is self, 'DynamicComponent reused!'
-            return subcomponent
+                assert builder.component is self, 'DynamicComponent reused!'
+            #-- as rio's reconciliation: a build of the same type and key updates the rendered component, which stays; else it replaces it
+            rendered = builder.subcomponent
+            if type(rendered) is not type(built) or rendered.key != built.key:
+                builder.subcomponent = built
+            return built
 
 
 class ComponentBuilder:
+    """Builds a Rio component from the widget's props, `_kwargs`, anew on every (re)build.
+
+    Once built, a prop's value is the rendered component's: the user (typing, selecting, dragging) or the component
+    itself may change it. `self[k]` reads that value, else `_kwargs[k]`; `self[k] = v` writes both. So the rendered
+    component holds the last write from either side, and `build` copies its changed props back into `_kwargs`: else
+    the rebuild, passing `_kwargs` anew, would revert them.
+
+    Widget code reads and writes props through `self[k]` only:
+    - Never write `self._kwargs[k]`: the rendered component misses it, and `build` may overwrite it with its value.
+    - Never mutate in place a value read through `self[k]`: once built, it is the rendered component's, and rio sees
+      no change. Assign a new one: `self[k] = [*self[k], x]`.
+    The children of a multi-child widget are builders, not a prop: use `get_children()` (mutable in place, then
+    `force_update()`), `set_children()` and `add_children()`.
+    """
+
     __slots__                               = ('__weakref__', '_kwargs', 'component', 'subcomponent')
 
     s_component_class: type[rio.Component]  = None
@@ -253,7 +273,10 @@ class ComponentBuilder:
         return self._kwargs[self.s_children_attr]
 
     def set_children(self, children):
-        self._kwargs[self.s_children_attr] = children
+        if self.s_single_child:  #-- a prop, e.g. LineEdit's text
+            self[self.s_children_attr] = children
+        else:
+            self._kwargs[self.s_children_attr] = children
         self.force_update()
 
     def child_count(self):
@@ -313,13 +336,38 @@ class ComponentBuilder:
             return cls.s_component_class(*children, **kwargs)
         return None
 
+    def _rendered(self) -> rio.Component | None:
+        """The component built from `_kwargs`; None before the first build, or while it renders as its single child."""
+        rendered = self.subcomponent
+        return rendered if isinstance(rendered, self.s_component_class) else None
+
+    def _holds_builders(self, item) -> bool:
+        """Whether `item` holds child builders, which the rendered component holds built."""
+        return item == self.s_children_attr and not self.s_single_child
+
+    def _holds_as_is(self, item) -> bool:
+        """Whether the rendered component holds prop `item` as `_kwargs` does: not built, nor a size in rem."""
+        return not self._holds_builders(item) and item not in self.s_size_adjustments
+
+    @classmethod
+    def _to_rio(cls, item, value, session: rio.Session):
+        return value / session.pixels_per_font_height if item in cls.s_size_adjustments else value  #-- sizes are px, as in Qt
+
+    def _keep_rendered_changes(self):
+        rendered = self._rendered()
+        if rendered is None:
+            return
+        #-- props assigned since creation: by the user or the component, or by self[k] = v, which wrote the same to _kwargs
+        for item in self._kwargs.keys() & rendered._properties_assigned_after_creation_:
+            if self._holds_as_is(item):
+                value               = vars(rendered)[item]  #-- not getattr: rio would rebuild the widget whenever the prop changes
+                self._kwargs[item]  = value.get_value() if isinstance(value, AttributeBinding) else value
+
     def build(self) -> rio.Component | None:
-        session = self.current_session()
-        kwargs  = {k: v for k, v in self._kwargs.items() if k != self.s_children_attr}
-        for size_adjustment in self.s_size_adjustments:
-            if size_adjustment in kwargs:
-                kwargs[size_adjustment] /= session.pixels_per_font_height
-        children: list = self._build_children()
+        self._keep_rendered_changes()
+        session         = self.current_session()
+        kwargs          = {k: self._to_rio(k, v, session) for k, v in self._kwargs.items() if k != self.s_children_attr}
+        children: list  = self._build_children()
         return self.create_component(*children, **kwargs)
 
     def __call__(self) -> rio.Component:
@@ -327,8 +375,9 @@ class ComponentBuilder:
         return DynamicComponent(builder = self, **kw) if not self.component else self.component
 
     def __getitem__(self, item):
-        if hasattr(self.subcomponent, item):
-            return getattr(self.subcomponent, item)
+        rendered = self._rendered()
+        if rendered is not None and self._holds_as_is(item) and hasattr(rendered, item):
+            return getattr(rendered, item)
         return self._kwargs[item]
 
     def __contains__(self, item):
@@ -344,8 +393,9 @@ class ComponentBuilder:
             self._not_supported(item = item)
             return
 
-        if hasattr(self.subcomponent, item):
-            setattr(self.subcomponent, item, value)
+        rendered = self._rendered()
+        if rendered is not None and not self._holds_builders(item) and hasattr(rendered, item):
+            setattr(rendered, item, self._to_rio(item, value, rendered.session))
         self._kwargs[item] = value
 
     def force_update(self):

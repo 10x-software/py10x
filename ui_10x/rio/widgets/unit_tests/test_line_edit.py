@@ -4,6 +4,7 @@ import pytest
 import rio.testing
 from ui_10x import platform_interface as i
 from ui_10x.rio.testlib.browser_helpers import (
+    UI_SETTLE_S,
     wait_for_line_edit_disabled,
     wait_for_line_edit_tooltip,
     wait_for_line_edit_type,
@@ -138,3 +139,25 @@ async def test_line_edit_disabled_interaction() -> None:
 
         # Test that typing works again
         await test_interaction(widget.text(), 'C')
+
+
+
+async def test_typed_text_survives_a_rebuild() -> None:
+    """A rebuild passes the widget's props anew: it must pass what the user typed, not the text it was created with."""
+    widget = LineEdit('initial')
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as test_client:
+        await asyncio.sleep(UI_SETTLE_S)
+        for typed in ('typed by user', 'typed after a rebuild'):
+            await test_client.playwright_page.fill('.rio-input-box input', typed)
+            await test_client.playwright_page.keyboard.press('Tab')
+            await wait_until(lambda t = typed: widget.text() == t, message = f'{typed!r} to reach the widget')
+
+            widget.force_update()
+            await test_client.wait_for_refresh()
+            assert widget.text() == typed
+            await wait_for_line_edit_value(test_client, typed)
+
+        widget.set_text('set by code')  #-- the last writer wins
+        await test_client.wait_for_refresh()
+        await wait_for_line_edit_value(test_client, 'set by code')
+        assert widget.text() == 'set by code'

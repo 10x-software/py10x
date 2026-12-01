@@ -37,3 +37,21 @@ async def test_label_empty() -> None:
         widget.set_text('New Text')
         await test_client.wait_for_refresh()
         await check_text(widget, test_client, 'New Text')
+
+
+async def test_size_set_once_rendered_is_in_rem() -> None:
+    """Sizes are px, as in Qt; rio's are rem. Set on the rendered component, as before a rebuild, they must convert alike."""
+    widget = Label('sized')
+
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as test_client:
+        await asyncio.sleep(0.5)
+        rem = 160 / widget.subcomponent.session.pixels_per_font_height
+
+        widget.set_minimum_width(160)
+        await test_client.wait_for_refresh()
+        assert widget.subcomponent.min_width == rem
+        assert widget['min_width'] == 160
+
+        widget.force_update()
+        await test_client.wait_for_refresh()
+        assert widget.subcomponent.min_width == rem

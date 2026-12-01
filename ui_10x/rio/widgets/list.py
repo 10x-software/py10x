@@ -46,6 +46,7 @@ class ListWidget(Widget, i.ListWidget):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self._on_press  = None
         self['grow_y']  = True
         self['align_y'] = 0  # keep items at top in tall splitter panes
 
@@ -64,30 +65,29 @@ class ListWidget(Widget, i.ListWidget):
         item                = ListItem(text = item) if isinstance(item, str) else item
         item['on_press']    = partial(self._handle_on_press, item)
         item._list_widget   = self
-        self._kwargs[self.s_children_attr].append(item)
+        self.get_children().append(item)
         self.force_update()
 
     def clear(self):
-        self._kwargs['children']        = []
-        self._kwargs['selected_items']  = []
-        self.force_update()
+        self['selected_items'] = []  #-- through the rendered list too: else the next build would restore the user's selection
+        self.set_children([])
 
     def find_items(self, text, flags):
         assert flags == FindFlags.MATCH_EXACTLY, 'only MatchExactly supported'
-        return [item for item in self._kwargs[self.s_children_attr] if text == item['text']]
+        return [item for item in self.get_children() if text == item['text']]
 
     def row(self, item: ListItem) -> int:
-        return self._kwargs[self.s_children_attr].index(item)
+        return self.get_children().index(item)
 
     def take_item(self, row: int):
         try:
-            return self._kwargs[self.s_children_attr].pop(row)
+            return self.get_children().pop(row)
         finally:
             self.force_update()
 
     def set_selected(self, item: ListItem, selected: bool):
         # Called from list-item on-click; duplicates some of rio ListView selection.
-        selected_items  = self.setdefault('selected_items', [])
+        selected_items  = list(self.get('selected_items') or ())  #-- a copy: once built, it is the rendered list's
         key             = item['key']
         old_selected    = key in selected_items
 
@@ -102,5 +102,5 @@ class ListWidget(Widget, i.ListWidget):
 
     def set_enabled(self, enabled: bool):
         self['selection_mode'] = 'single' if enabled else 'none'
-        for item in self._kwargs[self.s_children_attr]:
+        for item in self.get_children():
             item['on_press'] = partial(self._handle_on_press, item) if enabled else None

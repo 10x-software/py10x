@@ -12,10 +12,10 @@ class RadioButton(Widget, i.RadioButton):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        if 'label' not in self._kwargs:
+        if 'label' not in self:
             self['label'] = self.get_children().pop(0)
-        if 'value' not in self._kwargs:
-            self['value'] = self._kwargs['label']
+        if 'value' not in self:
+            self['value'] = self['label']
         self['on_select']   = self.on_select
         self['checked']     = False
         self._button_group  = None

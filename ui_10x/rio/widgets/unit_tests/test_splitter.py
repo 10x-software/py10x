@@ -153,3 +153,22 @@ async def test_replace_widget_of_a_single_pane() -> None:
         widget.replace_widget(0, ux.Label('replaced'))
         await client.wait_for_refresh()
         await wait_for_label_client_text(client, 'replaced')
+
+
+async def test_a_split_from_one_pane_keeps_the_split() -> None:
+    """One pane renders as itself, so the split component the second pane brings is a new one, which rebuilds must follow."""
+    widget = _widget(labels = ('A' * 48,))
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as client:
+        await asyncio.sleep(UI_SETTLE_S)
+        widget.add_widget(ux.Label('B' * 48))
+        await client.wait_for_refresh()
+        await asyncio.sleep(1.0)
+        initial = (await client.execute_js(_MEASURE))[0]['kids']
+        await _drag_handle(client, 150)
+        dragged = (await client.execute_js(_MEASURE))[0]['kids']
+        assert dragged[0] > initial[0], f'the drag must move the handle: {initial} then {dragged}'
+
+        widget.replace_widget(1, ux.Label('C' * 48))
+        await client.wait_for_refresh()
+        await asyncio.sleep(1.0)
+        assert (await client.execute_js(_MEASURE))[0]['kids'] == dragged

@@ -1,9 +1,9 @@
 import asyncio
 
 import rio.testing.browser_client
-from ui_10x.rio.testlib.browser_helpers import UI_SETTLE_S, wait_for_list_item_count, wait_for_list_selection
+from ui_10x.rio.testlib.browser_helpers import UI_SETTLE_S, wait_for_list_item_count, wait_for_list_selection, wait_until
 from ui_10x.rio.component_builder import DynamicComponent
-from ui_10x.rio.widgets import ListWidget
+from ui_10x.rio.widgets import FindFlags, ListWidget
 
 
 async def test_list_comprehensive() -> None:
@@ -140,3 +140,31 @@ async def test_list_disabled_interaction() -> None:
         assert len(clicked_calls) == initial_calls + 1
         assert clicked_calls[-1]['text'] == 'Item 1'
         assert widget['selected_items'] == []
+
+
+async def test_selection_survives_a_rebuild_and_clear_drops_it() -> None:
+    """A rebuild (add_item) keeps the item the user selected; clear() drops it, though the user made it."""
+    widget = ListWidget()
+    widget.add_items(['A', 'B'])
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as test_client:
+        await asyncio.sleep(UI_SETTLE_S)
+        widget.clear()  #-- from here on the rebuilds pass selected_items
+        widget.add_items(['A', 'B'])
+        await test_client.wait_for_refresh()
+        await wait_for_list_item_count(test_client, 2)
+
+        await test_client.playwright_page.get_by_text('B', exact = True).click()
+        b_key = widget.find_items('B', FindFlags.MATCH_EXACTLY)[0]['key']
+        await wait_until(lambda: widget['selected_items'] == [b_key], message = 'the click to select B')
+
+        widget.add_item('C')
+        await test_client.wait_for_refresh()
+        await wait_for_list_item_count(test_client, 3)
+        assert widget['selected_items'] == [b_key]
+        await wait_for_list_selection(test_client, 'B')
+
+        widget.clear()
+        await test_client.wait_for_refresh()
+        await wait_for_list_item_count(test_client, 0)
+        assert widget['selected_items'] == []
+        assert widget.subcomponent.selected_items == []

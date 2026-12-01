@@ -13,11 +13,16 @@ class LineEditComponent(rio.Component):
     is_secret: bool                                     = False
     on_pointer_up: rio.EventHandler[[rio.PointerEvent]] = None
 
+    async def _on_change(self, event: rio.TextInputChangeEvent):
+        self.text = event.text
+        await self.call_event_handler(self.on_change, event)
+
     def build(self):
+        #-- not self.bind().text: a rebuild passing text (as ComponentBuilder's does) splits the binding, and neither side sees the other change
         component = rio.TextInput(
-            self.bind().text,
+            self.text,
             is_sensitive    = self.is_sensitive,
-            on_change       = self.on_change,
+            on_change       = self._on_change,
             on_lose_focus   = self.on_lose_focus,
             text_style      = self.text_style,
             is_secret       = self.is_secret,

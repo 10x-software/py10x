@@ -1,7 +1,7 @@
 import asyncio
 
 import rio.testing
-from ui_10x.rio.testlib.browser_helpers import wait_for_checkbox_state
+from ui_10x.rio.testlib.browser_helpers import UI_SETTLE_S, wait_for_checkbox_state, wait_until
 from ui_10x.rio.component_builder import DynamicComponent
 from ui_10x.rio.widgets import CheckBox
 
@@ -104,3 +104,26 @@ async def test_checkbox_basic_functionality() -> None:
 
         widget.set_enabled(True)
         await test_client.wait_for_refresh()
+
+
+async def test_clicked_state_survives_a_rebuild() -> None:
+    """set_checked puts is_on in the props each rebuild passes; that must neither revert nor cut off the user's clicks."""
+    widget          = CheckBox('Check me')
+    find_checkbox   = 'document.querySelector("input[type=\'checkbox\']")'
+    widget.set_checked(False)
+
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as test_client:
+        await asyncio.sleep(UI_SETTLE_S)
+        for checked in (True, False):
+            await test_client.execute_js(find_checkbox + '.click();')
+            await wait_until(lambda c = checked: widget.is_checked() == c, message = f'the click to make it {checked}')
+
+            widget.force_update()
+            await test_client.wait_for_refresh()
+            assert widget.is_checked() == checked
+            await wait_for_checkbox_state(test_client, checked = checked)
+
+        widget.set_checked(True)  #-- the last writer wins
+        await test_client.wait_for_refresh()
+        await wait_for_checkbox_state(test_client, checked = True)
+        assert widget.is_checked()

@@ -17,8 +17,8 @@ class TreeItem(Widget, i.TreeItem):
 
     def __init__(self, parent: TreeWidget | TreeItem, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        parent[self.s_children_attr]    = parent[self.s_children_attr] + [self]
-        self.handlers                   = parent.handlers
+        parent.add_children(self)
+        self.handlers = parent.handlers
         for name, callback in self.handlers.items():
             self[name.replace('_item_', '_')] = partial(callback, self)
 

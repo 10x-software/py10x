@@ -176,8 +176,8 @@ class Dialog(Widget, i.Dialog):
         """
         if not self._auto_min_width:
             return
-        ppf                         = float(getattr(session, 'pixels_per_font_height', 0) or 16)
-        self._kwargs['min_width']   = self.s_min_width_rem * ppf
+        ppf                 = float(getattr(session, 'pixels_per_font_height', 0) or 16)
+        self['min_width']   = self.s_min_width_rem * ppf
 
     def on_open(self):
         pass
