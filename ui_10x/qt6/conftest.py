@@ -27,7 +27,7 @@ def qt_ui():
     """Runs each test on the Qt-bound modules; it leaves no window behind, and an error in a slot fails it."""
     from ui_10x.qt6.testlib import qt_helpers
 
-    qt_helpers.app()
+    qt_helpers.app()  #-- first: making the app installs its hook, which must stay under the test's
     with qt_helpers.qt_backend(), qt_helpers.slot_errors():
         try:
             yield

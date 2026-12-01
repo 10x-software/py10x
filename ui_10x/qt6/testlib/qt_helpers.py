@@ -84,7 +84,7 @@ def qt_backend() -> Iterator[None]:
 
 @contextlib.contextmanager
 def slot_errors() -> Iterator[None]:
-    """Raises, on exit, the first exception of a slot or event handler: PyQt would abort the process for it."""
+    """Raises, on exit, the first exception of a slot or event handler, which the app's own hook would only report."""
     errors: list[BaseException] = []
     hook                        = sys.excepthook
     sys.excepthook              = lambda _type, error, _traceback: errors.append(error)

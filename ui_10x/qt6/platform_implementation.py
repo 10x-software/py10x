@@ -1,5 +1,6 @@
 from __future__ import annotations
 import sys
+import traceback
 from typing import Callable, Any
 
 from PyQt6.QtWidgets import QWidget, QLayout, QBoxLayout, QVBoxLayout, QHBoxLayout, QFormLayout, QApplication
@@ -7,9 +8,10 @@ from PyQt6.QtWidgets import QLabel, QCalendarWidget, QMessageBox, QGroupBox, QBu
 from PyQt6.QtWidgets import QListWidgetItem, QListWidget, QLineEdit, QPlainTextEdit, QTreeWidgetItem, QTreeWidget, QCheckBox, QComboBox
 from PyQt6.QtWidgets import QFrame, QSplitter, QDialog, QScrollArea, QPushButton, QStyle, QSizePolicy, QStyleOptionHeader
 from PyQt6.QtWidgets import QHeaderView, QTableView
-from PyQt6.QtCore import Qt, QObject, QThread, pyqtSignal, QBuffer, QIODevice, QPoint, QModelIndex    #, QByteArray
+from PyQt6.QtCore import Qt, QObject, QThread, QTimer, pyqtSignal, QBuffer, QIODevice, QPoint, QModelIndex    #, QByteArray
 from PyQt6.QtGui import QColor, QGuiApplication, QPixmap, QMouseEvent, QFontMetrics, QPalette, QPainter
 from PyQt6.QtGui import QStandardItemModel, QStandardItem
+from PyQt6 import sip
 
 import platform
 
@@ -284,6 +286,52 @@ Palette.Window                  = QPalette.ColorRole.Window
 StyleOptionHeader               = QStyleOptionHeader
 Separator                       = QLabel
 
+class SlotErrorHook:
+    """The app's `sys.excepthook`, installed by `init()`: PyQt aborts the process on an exception in a slot or event
+    handler while the hook is Python's default.
+
+    Passes it on to the hook it replaced (the default prints the traceback), shows it in a message box, and the app
+    runs on. A KeyboardInterrupt ends the event loop instead; on SystemExit, PyQt exits before calling any hook.
+    """
+
+    def __init__(self, previous: Callable):
+        self.previous   = previous
+        self.show_box   = True      #-- the box can turn this off: a timer that fails at each tick would reopen it at once
+        self.box_due    = False     #-- one box at a time; meanwhile, errors are only passed on
+
+    def __call__(self, exc_type: type[BaseException], error: BaseException, tb) -> None:
+        try:
+            self.previous(exc_type, error, tb)
+        finally:
+            if QApplication.instance() is not None and is_ui_thread():
+                #-- deferred: not inside the Qt call that failed; and an exit also ends a loop not yet started
+                if issubclass(exc_type, KeyboardInterrupt):
+                    QTimer.singleShot(0, lambda: QApplication.exit(130))
+                elif self.show_box and not self.box_due:
+                    self.box_due    = True
+                    summary         = ''.join(traceback.format_exception_only(exc_type, error)).strip()
+                    details         = ''.join(traceback.format_exception(exc_type, error, tb))
+                    QTimer.singleShot(0, lambda: self._show(summary, details))
+
+    def _show(self, summary: str, details: str) -> None:
+        try:
+            box = QMessageBox(QMessageBox.Icon.Critical, 'Error', summary)
+            off = QCheckBox('Do not show errors again')
+            box.setDetailedText(details)
+            box.setCheckBox(off)
+            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            sip.transferto(box, None)   #-- Qt's to delete, once closed: as Python's, it would go when this returns
+            box.finished.connect(lambda _result: self._closed(off.isChecked()))
+            box.show()
+        except Exception:  # noqa: BLE001 -- raised from this slot, it would come back here to be shown, and again
+            self.show_box = False
+            self.previous(*sys.exc_info())
+
+    def _closed(self, turn_off: bool) -> None:
+        self.box_due    = False
+        self.show_box   = not turn_off
+
+
 @cache
 def init(style = '') -> QApplication:
     #-- Qt allows one QApplication per process: a cleared @cache memo (as after every test) must not make a second
@@ -295,6 +343,7 @@ def init(style = '') -> QApplication:
 
     app = QApplication([])
     app.setStyle(style)
+    sys.excepthook = SlotErrorHook(sys.excepthook)
 
     if sys.platform == 'darwin':
         from ui_10x.qt6.mac_os_global_commit_filter import MacEditCommitFilter
