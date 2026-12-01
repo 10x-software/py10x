@@ -9,7 +9,10 @@ DOM shows whether that came out right.
 import asyncio
 
 import rio.testing.browser_client
+import ui_10x.rio.widgets as ux
+from ui_10x.rio.component_builder import DynamicComponent
 from ui_10x.rio.components.splitter import Splitter
+from ui_10x.rio.testlib.browser_helpers import UI_SETTLE_S, wait_for_label_client_text
 
 import rio
 
@@ -89,3 +92,64 @@ async def test_single_child_has_no_handle() -> None:
         rows = await client.execute_js(_MEASURE)
 
     assert len(rows[0]['kids']) == 1, f'one child means no handle, got {rows[0]["kids"]}'
+
+
+#-- The ux.Splitter widget, whose rebuilds (replace_widget, add_widget) build the component above anew.
+
+_HANDLE_CENTER = """(() => {
+    const r = document.querySelector('.rio-linear-container.rio-row').firstElementChild.firstElementChild.children[1].getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+})()"""
+
+
+def _widget(*stretch: int, labels = ('A' * 48, 'B' * 48)) -> ux.Splitter:
+    widget = ux.Splitter()
+    for text in labels:
+        widget.add_widget(ux.Label(text))
+    for i, factor in enumerate(stretch):
+        widget.set_stretch_factor(i, factor)
+    return widget
+
+
+async def _drag_handle(client, dx: float) -> None:
+    x, y    = await client.execute_js(_HANDLE_CENTER)
+    mouse   = client.playwright_page.mouse
+    await mouse.move(x, y)
+    await mouse.down()
+    await mouse.move(x + dx, y, steps = 10)
+    await mouse.up()
+    await asyncio.sleep(1.0)
+
+
+async def test_replace_widget_keeps_the_split() -> None:
+    """As QSplitter does: rebuilding for the new pane must not reset a dragged split to the stretch factors."""
+    widget = _widget(1, 2)
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as client:
+        await asyncio.sleep(1.2)
+        initial = (await client.execute_js(_MEASURE))[0]['kids']
+        await _drag_handle(client, 150)
+        dragged = (await client.execute_js(_MEASURE))[0]['kids']
+        assert dragged[0] > initial[0], f'the drag must move the handle: {initial} then {dragged}'
+
+        widget.replace_widget(1, ux.Label('C' * 48))
+        await client.wait_for_refresh()
+        await asyncio.sleep(1.0)
+        assert (await client.execute_js(_MEASURE))[0]['kids'] == dragged
+
+
+def test_stretch_factor_of_a_missing_pane_is_ignored() -> None:
+    """As QSplitter: no IndexError, and -1 is not the last pane."""
+    widget = _widget(1, labels = ('only',))
+    for index in (1, -1):
+        widget.set_stretch_factor(index, 2)
+    assert widget['child_proportions'] == [1]
+
+
+async def test_replace_widget_of_a_single_pane() -> None:
+    """One pane renders as itself, with no split component to keep proportions from."""
+    widget = _widget(labels = ('only',))
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as client:
+        await asyncio.sleep(UI_SETTLE_S)
+        widget.replace_widget(0, ux.Label('replaced'))
+        await client.wait_for_refresh()
+        await wait_for_label_client_text(client, 'replaced')
