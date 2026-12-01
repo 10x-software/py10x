@@ -147,10 +147,14 @@ py::object BTraitable::exogenous_id() {
 
 py::object BTraitable::endogenous_id() {
     py::list regulars;
+    const auto cls = my_class();
+    if (cls->is_bundle())   //-- bundle classes share one collection: equal ID traits of different classes must not collide
+        regulars.append(cls->serialize_class_id());
+
     auto hasher = PyHasher();
     const auto proc = ThreadContext::current_traitable_proc();
     const auto guard = proc->upward_deps_off();
-    for (const auto [trait_name, trait_handle] : my_class()->trait_dir()) {
+    for (const auto [trait_name, trait_handle] : cls->trait_dir()) {
         if (const auto trait = trait_handle.cast<BTrait*>(); trait->flags_on(BTraitFlags::ID) && !trait->flags_on(BTraitFlags::FAUX)) {
             auto value = proc->get_trait_value(this, trait);
             BTraitableProcessor::check_value(this, trait, value);

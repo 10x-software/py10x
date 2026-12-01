@@ -390,6 +390,51 @@ class TestBundleHistoryWithNonStorableBase:
 
 
 #---------------------------------------------------------------------------
+# The serialized class id leads a bundle's endogenous ID: classes sharing the
+# bundle collection may have equal ID traits.
+#---------------------------------------------------------------------------
+
+
+class TestBundleIdIncludesClassId:
+    def test_members_with_equal_id_traits_get_distinct_ids(self):
+        with CACHE_ONLY():
+            d = Dog(name = 'twin')
+            c = Cat(name = 'twin')
+            a = Animals(name = 'twin')
+            assert (d.id().value, c.id().value, a.id().value) == ('Dog|twin', 'Cat|twin', 'Animals|twin')
+            assert d is not c
+
+    def test_members_unknown_id_uses_full_class_id(self):
+        with CACHE_ONLY():
+            assert Car(plate = 'twin').id().value == f'{Car.serialize_class_id()}|twin'
+
+    def test_id_trait_values_are_escaped(self):
+        with CACHE_ONLY():
+            assert Dog(name = 'a|b').id().value == 'Dog|a\\|b'
+
+    def test_plain_traitable_id_has_no_class_id(self):
+        with CACHE_ONLY():
+            assert TestIsBundleDistinguishesPlainTraitable._PlainTraitable(pid = 'twin').id().value == 'twin'
+
+    def test_members_with_equal_id_traits_are_stored_apart(self, bundle_history_store):
+        d       = Dog(name = 'twin_store', _replace = True)
+        d.breed = 'lab'
+        d.save().throw()
+
+        c           = Cat(name = 'twin_store', _replace = True)
+        c.indoor    = True
+        c.save().throw()
+
+        docs = {doc['_id']: doc for doc in Animals.collection().find() if doc['name'] == 'twin_store'}
+        assert docs.keys() == {'Dog|twin_store', 'Cat|twin_store'}
+        assert docs['Dog|twin_store']['breed'] == 'lab'
+        assert docs['Cat|twin_store']['indoor'] is True
+
+        assert [(type(x), x.breed) for x in Dog.load_many()] == [(Dog, 'lab')]
+        assert [(type(x), x.indoor) for x in Cat.load_many()] == [(Cat, True)]
+
+
+#---------------------------------------------------------------------------
 # Round-trip behavior with CACHE_ONLY context
 #---------------------------------------------------------------------------
 
