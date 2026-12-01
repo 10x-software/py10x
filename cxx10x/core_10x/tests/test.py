@@ -46,8 +46,11 @@ def test_person_set_values_dob():
         p = Person(first_name = 'Sasha', last_name = 'Davidovich')
         with CONVERT_VALUES_ON():
             p.set_values(dob='December 1, 2000')
-        age = (date.today().toordinal() - p.dob.toordinal())/365.25
-        assert int(age) == p.age, f'Expected age around {int(age)}, got {p.age}'
+        assert p.dob == date(2000, 12, 1)
+        #-- calendar age: days/365.25 comes out a day short on the birthday in 3 years of 4
+        today = date.today()
+        age   = today.year - p.dob.year - ((today.month, today.day) < (p.dob.month, p.dob.day))
+        assert p.age == age, f'Expected age {age}, got {p.age}'
 
 def test_trait_date_convert_debug():
     class X(Traitable):
