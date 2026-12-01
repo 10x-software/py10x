@@ -84,22 +84,25 @@ class CollectionEditor(Traitable):
         sp.add_widget(left_w)
         sp.add_widget(ux.Widget())
         sp.set_stretch_factor(0, 1)
-        sp.set_stretch_factor(1, 2)  #-- TODO: set it for extra panes as needed
+        sp.set_stretch_factor(1, 2)
 
         self.main_w = sp
         return sp
 
     def set_pane(self, index: int, w: ux.Widget):
+        """Replace pane ``index`` (0 is the one next to the list), or add one at ``index == num_panes``; else IndexError."""
         main_w = self.main_w
         assert main_w, f'{self.__class__} - no widget has been created yet'
 
         num_panes = self.num_panes
-        if num_panes and 0 <= index < num_panes:
-            if index < num_panes:
-                main_w.replace_widget(index + 1, w)
-            else:
-                main_w.add_widget(w)
-                self.num_panes = num_panes + 1
+        if 0 <= index < num_panes:
+            main_w.replace_widget(index + 1, w)
+        elif index == num_panes:
+            main_w.add_widget(w)
+            main_w.set_stretch_factor(index + 1, 2)  #-- after add_widget: before it there is no such pane, and the factor is ignored
+            self.num_panes = num_panes + 1
+        else:
+            raise IndexError(f'{self.__class__.__name__}.set_pane: index {index} is not in [0, {num_panes}]')
 
     def on_entity_selection(self, entity: Traitable):
         if self.num_panes:
