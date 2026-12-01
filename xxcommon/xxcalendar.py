@@ -51,14 +51,12 @@ class CalendarNameParser:
         return f'{cls.MORE_CHAR.join(sorted(cal_names))}{cls.MORE_CHAR}{op_char}{len(cal_names)}{cls.OP_CHAR}'
 
     def __init__(self):
-        self.stack              = deque()
-        self.non_working_days   = set()
+        self.stack = deque()
 
     @classmethod
     def parse(cls, calendar_cls, name: str) -> set:
-        parser              = cls()
-        non_working_days    = parser.non_working_days
-        stack               = parser.stack
+        parser  = cls()
+        stack   = parser.stack
 
         operation_repr_list = name.split(cls.OP_CHAR)
         if len(operation_repr_list) == 1:  #-- regular (stored) calendar
@@ -86,18 +84,16 @@ class CalendarNameParser:
             except Exception as e:
                 raise RuntimeError(f'Invalid num_args = {op_with_num_args[1:]}') from e
 
-            for _ in range(num_args):
-                _non_working_days = stack.pop()
-                assert isinstance(_non_working_days, set)
+            operands = [stack.pop() for _ in range(num_args)]
+            assert all(isinstance(days, set) for days in operands)
 
-                if not non_working_days:
-                    non_working_days.update(_non_working_days)
-                else:
-                    op(non_working_days, _non_working_days)
+            non_working_days = set(operands[0])     #-- a new set: an operand may be a calendar's cached set
+            for days in operands[1:]:
+                op(non_working_days, days)
 
             stack.append(non_working_days)  #-- push set of non_working_days of an intermediate calendar
 
-        return non_working_days
+        return stack.pop()
 
 
 class CalendarAdjustment(Traitable):
