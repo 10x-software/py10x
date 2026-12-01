@@ -172,8 +172,9 @@ class Splitter(Widget):
 
     @abc.abstractmethod
     def set_stretch_factor(self, widget_index: int, factor: int):
-        """Qt: the initial split only, each pane's size hint times its factor, so call it before the splitter is shown;
-        a resize keeps the panes' current proportions. Rio: the panes' proportions each time the splitter is built."""
+        """The initial split only, so call it before the splitter is shown: then resizes and replace_widget keep the panes'
+        current sizes. Qt sizes each pane by its size hint times its factor, Rio by the factors alone; a pane added to a
+        shown splitter takes its factor as its share on Rio, its size hint on Qt. An index with no pane is ignored."""
 
     @abc.abstractmethod
     def replace_widget(self, widget_index: int, widget: Widget): ...
