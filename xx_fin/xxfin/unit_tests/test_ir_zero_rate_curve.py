@@ -32,7 +32,7 @@ def _bootstrap(zrc: ZeroRateCurve, bootstrap_module, monkeypatch, swaps_only: bo
 
 @pytest.mark.parametrize('mkt_name', ['SOFR', 'SONIA'])
 @pytest.mark.parametrize('swaps_only', [False, True], ids = ['deposits_and_swaps', 'swaps_only'])
-def test_zero_rate_curve_cxx_vs_py(use_cxx, cxx_or_py_rates_curve, monkeypatch, mkt_name, swaps_only):
+def test_zero_rate_curve_cxx_vs_py(use_cxx, cxx_or_py_zero_rate_curve, monkeypatch, mkt_name, swaps_only):
     if not use_cxx:
         pytest.skip('compares the cxx bootstrap to py on the same (cxx) curve class')
 
