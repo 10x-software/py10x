@@ -86,3 +86,21 @@ def test_single_child_has_no_handle() -> None:
     widget = _splitter(1, labels = ('only',))
     assert widget.count() == 1
     assert widget.sizes() == [widget.width()]  #-- handle(0) exists in Qt but is never shown or sized
+
+
+def test_replace_widget_keeps_the_split() -> None:
+    widget  = _splitter(1, 2)
+    a, b    = widget.sizes()
+    widget.setSizes([b, a])  #-- as if the handle were dragged
+    dragged = widget.sizes()
+    for index, text in enumerate(('C', 'D' * 12)):
+        widget.replace_widget(index, ux.Label(text))
+        ux.Application.processEvents()
+        assert all(abs(size - want) <= 1 for size, want in zip(widget.sizes(), dragged, strict = True)), (widget.sizes(), dragged)
+
+
+def test_stretch_factor_of_a_missing_pane_is_ignored() -> None:
+    widget = _splitter(1, labels = ('only',))
+    for index in (1, -1):
+        widget.set_stretch_factor(index, 2)
+    assert widget.widget(0).sizePolicy().horizontalStretch() == 1  #-- where set_stretch_factor puts it

@@ -1,4 +1,5 @@
-"""CEApp, the collection editor app: its setters store the value they get, then act on it. Qt only: on Rio its main_widget() fails."""
+"""CEApp, the collection editor app: its setters store the value they get, then act on it. Picking a class is tested on Rio
+too, in rio/unit_tests/test_collection_editor_app.py."""
 
 import pytest
 from PyQt6.QtWidgets import QListWidget, QTreeWidget
