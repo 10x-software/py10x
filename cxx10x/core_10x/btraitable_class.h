@@ -29,6 +29,7 @@ protected:
 
     eval_once_const(BTraitableClass, bool, is_storable);
     eval_once_const(BTraitableClass, bool, is_id_endogenous);
+    eval_once_const(BTraitableClass, bool, is_bundle);
 
     [[nodiscard]] bool may_exist_in_store() const {
         return is_storable() && !m_embeddable && !BProcessContext::PC.flags_on(BProcessContext::CACHE_ONLY);
@@ -36,6 +37,7 @@ protected:
 
     bool    is_storable_get() const;
     bool    is_id_endogenous_get() const;
+    bool    is_bundle_get() const       { return m_py_class.attr("is_bundle")().cast<bool>(); }
 
     BUiClass* bui_class() const;
 
@@ -104,10 +106,6 @@ public:
 
     bool instance_exists(const TID& tid) const {
         return instance_in_cache(tid) || instance_in_store(tid);
-    }
-
-    [[nodiscard]] bool is_bundle() const {
-        return m_py_class.attr("is_bundle")().cast<bool>();
     }
 
     py::object get_field(const py::dict& serialized_data, const py::object& field_name, bool must_exist = true) const {

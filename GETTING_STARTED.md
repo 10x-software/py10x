@@ -2663,6 +2663,8 @@ To make polymorphic load/save work across one shared collection, members also ne
 
 Use `members_known=True` when the set of subclasses is closed (e.g. instrument types in a trading book) — the serialized form is compact and stable as long as the short class name does not change.  Use the default when the set is open or extended by external packages.
 
+Because members share one collection, the serialized class id also leads every bundle class's endogenous ID (`Circle|c1` below), so members with equal ID traits do not collide.  Renaming a `members_known=True` member therefore changes its instances' IDs as well as their `_cls`.
+
 #### Example — closed member set
 
 ```python
@@ -2701,6 +2703,10 @@ with CACHE_ONLY():
     c.radius = 2.0
     s = Square(name='s1', _replace=True)
     s.side = 3.0
+
+    # The class id leads the ID: equal names in different members do not collide.
+    assert c.id().value == 'Circle|c1'
+    assert Square(name='c1').id().value == 'Square|c1'
 ```
 
 #### Example — open member set (default)
