@@ -81,6 +81,9 @@ class DuckDbStore(IbisStore, resource_name = 'DUCK_DB'):
         # Server clock in JSON; ISO-like string for datetime_trait round-trip.
         return f"strftime({self._server_time_col_sql_expr()}, '%Y-%m-%dT%H:%M:%S.%f')"
 
+    def _json_field_text_sql(self, field: str) -> str:
+        return f"json_extract_string({_DATA}, '$.{field}')"
+
     def _auth_user_sql_expr(self) -> str:
         # DuckDB current_user is the engine role ('duckdb'), not Resource username — bind app identity.
         return '?'

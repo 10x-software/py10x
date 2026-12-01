@@ -149,7 +149,10 @@ class MongoCollection(TsCollection):
         filter      = {}
         pipeline    = []
         MongoCollectionHelper.prepare_filter_and_pipeline(doc, filter, pipeline)
-        pipeline.extend({'$set': {field: '$$NOW'}} for field, kind in ts_fields.items() if kind == _TS_TIME)
+        if ts_time := [field for field, kind in ts_fields.items() if kind == _TS_TIME]:
+            #-- stamp only when the revision moves: carry the stored stamps through the helper's $replaceRoot
+            next(stage for stage in pipeline if '$replaceRoot' in stage)['$replaceRoot']['newRoot'].update({field: f'${field}' for field in ts_time})
+            pipeline.append({'$set': {field: {'$cond': [{'$eq': [f'${_REV}', revision]}, f'${field}', '$$NOW']} for field in ts_time}})
         result, matched = self._apply_update(filter, pipeline, upsert = False, rev = revision, ts_fields = ts_fields)
 
         if not matched:  #-- e.g. restore from deleted

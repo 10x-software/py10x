@@ -162,8 +162,12 @@ class TestTSStore:
         # Same body without prior _at literal + re-mark for stamp → still hydrates _at.
         same    = collection.load(doc_id)
         body    = {k: v for k, v in same.items() if k != '_at'}
+        time.sleep(0.001)
         r_same  = collection.save(ts_store.add_ts('_at', T.TS_TIME, body))
         assert '_at' in r_same
+        # A fresh stamp alone is not a change: the save writes nothing.
+        assert r_same['_rev'] == 3
+        assert collection.load(doc_id) == same
 
     def test_delete_restore(self, ts_setup):
         ts_store, p, _p1, c, _c1, Person, _Person1  = ts_setup  # noqa: N806

@@ -76,8 +76,8 @@ class IbisCollection(TsCollection):
     def intrinsic_trait_dir(self) -> dict[str, Trait]:
         return {col: Trait.create(col, T(data_type = typ)) for col, typ in self._collection_columns().items() if col not in (_ID, _REV, _DATA)}
 
-    def _data_sql_and_params(self, data_json: str, ts_fields: dict) -> tuple[str, list]:
-        """SQL expression and bind params for the ``_data`` column (base JSON ± TS merge)."""
+    def _data_sql_and_params(self, data_json: str, ts_fields: dict, stored_time: bool = False) -> tuple[str, list]:
+        """SQL expression and bind params for the ``_data`` column (base JSON ± TS merge); ``stored_time`` keeps the row's TS_TIME stamps."""
         if not ts_fields:
             return '?', [data_json]
         obj_parts: list[str]    = []
@@ -85,7 +85,7 @@ class IbisCollection(TsCollection):
         for field, kind in ts_fields.items():
             # field is a Python identifier (enforced in extend_trait_dir / reserved tags).
             if kind == _TS_TIME:
-                obj_parts.append(f"'{field}', {self._store._server_time_sql_expr()}")
+                obj_parts.append(f"'{field}', {self._store._json_field_text_sql(field) if stored_time else self._store._server_time_sql_expr()}")
             else:  # TS_USER
                 obj_parts.append(f"'{field}', {self._store._auth_user_sql_expr()}")
                 params.extend(self._store._auth_user_sql_params())
@@ -232,14 +232,14 @@ class IbisCollection(TsCollection):
 
         id_val, rev_out, col_vals, data_json = self._make_row_tuple(doc)
         assert id_val, f'{type(self).__name__} requires a non-empty {_ID}'
-        data_sql, data_params = self._data_sql_and_params(data_json, ts_for_json)
         # Ordered column write specs: regular columns bind a value, TS columns stamp via SQL.
         col_specs: dict[str, tuple[str, list]] = {c: ('?', [v]) for c, v in col_vals.items()}
         col_specs.update(ts_col_exprs)
-        return id_val, rev_out, ts_fields, col_specs, data_sql, data_params
+        return id_val, rev_out, ts_fields, col_specs, data_json, ts_for_json
 
     def save_new(self, serialized_traitable: dict, overwrite: bool = False) -> dict:
-        id_val, rev, ts_fields, col_specs, data_sql, data_params    = self._prepare_write(serialized_traitable | {_REV: 1})
+        id_val, rev, ts_fields, col_specs, data_json, ts_for_json   = self._prepare_write(serialized_traitable | {_REV: 1})
+        data_sql, data_params                                       = self._data_sql_and_params(data_json, ts_for_json)
         column_names                                                = list(col_specs)
         value_sqls                                                  = [vs for vs, _ in col_specs.values()]
         col_params                                                  = [p for _, ps in col_specs.values() for p in ps]
@@ -269,23 +269,27 @@ class IbisCollection(TsCollection):
         if undef:
             raise RuntimeError(f'Use of undefined variable: {undef}')
 
-        id_val, rev, ts_fields, col_specs, data_sql, data_params = self._prepare_write(dict(serialized_traitable))
+        id_val, rev, ts_fields, col_specs, data_json, ts_for_json   = self._prepare_write(dict(serialized_traitable))
+        data_sql, data_params                                       = self._data_sql_and_params(data_json, ts_for_json)
+        # A fresh TS_TIME stamp is not a change by itself: compare against the row's stored stamps instead.
+        chg_col_specs                                               = {c: spec for c, spec in col_specs.items() if ts_fields.get(c) != _TS_TIME}
+        chg_data_sql, chg_data_params                               = self._data_sql_and_params(data_json, ts_for_json, stored_time = True)
 
         # Apply new values only when something actually changes (chg in WHERE).
         # Binds once for SET and once for the change predicate — not per CASE column.
         # UPDATE + no-op/conflict SELECT must be atomic: nest in a store transaction
         # when the caller is not already inside one (e.g. non-history StorableHelper).
         set_clauses = [f'{_REV} = {_REV} + 1', *(f'"{c}" = {vs}' for c, (vs, _) in col_specs.items()), f'{_DATA} = ({data_sql})']
-        chg         = ' OR '.join((*(f'"{c}" IS DISTINCT FROM {vs}' for c, (vs, _) in col_specs.items()), f'{_DATA} IS DISTINCT FROM ({data_sql})'))
+        chg         = ' OR '.join((*(f'"{c}" IS DISTINCT FROM {vs}' for c, (vs, _) in chg_col_specs.items()), f'{_DATA} IS DISTINCT FROM ({chg_data_sql})'))
         ret_cols    = [_REV, _DATA, *col_specs]
         returning   = ', '.join([_REV, _DATA, *(f'"{c}"' for c in col_specs)])
-        col_params  = [p for spec in col_specs.values() for p in spec[1]]
-        new_vals    = [*col_params, *data_params]
+        set_params  = [*(p for spec in col_specs.values() for p in spec[1]), *data_params]
+        chg_params  = [*(p for spec in chg_col_specs.values() for p in spec[1]), *chg_data_params]
 
         with self._store.transaction():
             rows = self._execute(
                 f'UPDATE {self._qname()} SET {", ".join(set_clauses)} WHERE {_ID} = ? AND {_REV} = ? AND ({chg}) RETURNING {returning}',
-                [*new_vals, id_val, rev, *new_vals],
+                [*set_params, id_val, rev, *chg_params],
             )
             if rows:
                 result = self._hydrate(ret_cols, rows[0], ts_fields)
@@ -531,6 +535,10 @@ class IbisStore(TsStore):
     @abc.abstractmethod
     def _server_time_col_sql_expr(self) -> str:
         """SQL expression for a server timestamp as a native column value (dialect-specific)."""
+
+    @abc.abstractmethod
+    def _json_field_text_sql(self, field: str) -> str:
+        """SQL text of the row's ``_data`` field ``field`` (NULL if absent)."""
 
     @abc.abstractmethod
     def _auth_user_sql_expr(self) -> str:

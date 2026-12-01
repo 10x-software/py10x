@@ -314,6 +314,22 @@ class TestTraitableHistory:
         assert loaded.get_revision() == 2
         assert loaded.is_trait_valid(loaded.trait('saved_at'))
 
+    def test_mutable_ts_time_unchanged_save(self, test_store, clock_freezer):
+        """A TS_TIME stamp alone is not a change: an unchanged save keeps rev, stamp and history."""
+        obj = MutableWithTsTime(name = f'ts-same-{uuid6.uuid7().hex}', value = 1, _replace = True)
+        obj.save().throw()
+        at1 = obj.saved_at
+
+        clock_freezer.utcnow()
+        obj.save().throw()
+        assert obj.get_revision() == 1
+        assert obj.saved_at == at1
+        assert len(MutableWithTsTime.history()) == 1
+
+        obj.reload()
+        assert obj.get_revision() == 1
+        assert obj.saved_at == at1
+
     def test_traitable_class_history_methods(self, test_store, test_collection, clock_freezer):
         """Test Traitable class history methods."""
         # Create a test traitable and save it with history

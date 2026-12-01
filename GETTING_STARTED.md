@@ -2050,6 +2050,7 @@ Some fields must be authoritative in the Traitable Store (timestamp of the write
 - **Not sent by the client** — `serialize_traits` omits any trait with `T.TS`.
 - **Marked on save (default)** — default `Traitable.post_serialize` walks `TS_*` traits and calls `TsStore.add_ts`, which only records intent in a `_ts_fields` side channel. Overrides may mark only some traits (or none). The collection `save` / `save_new` path applies server operators (or materializes) and strips `_ts_fields` before persistence.
 - **Hydrated on the client after `save()`** — the store returns post-write values for stamped fields with the new revision; no `reload()` required for the writer. Only fields present in the save result are applied (unmarked traits are not errors).
+- **Not a change by itself** — a save that changes nothing else writes nothing: the revision and the stored `T.TS_TIME` stamp stay. A different `T.TS_USER` value is a change.
 - **Loaded like normal stored fields** — also present when other clients load or reload the document (if they were written).
 - **Must be storable** — not `RT()` / `RUNTIME`; integrity checks enforce type and storability.
 
