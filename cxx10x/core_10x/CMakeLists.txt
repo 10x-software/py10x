@@ -39,6 +39,11 @@ FetchContent_Declare(
         GIT_SHALLOW    TRUE
 )
 FetchContent_MakeAvailable(cpptrace)
+#-- MSVC's STL records in each object whether ASan annotates strings and vectors, and the linker rejects a mix (LNK2038)
+if(XX_CXX_SANITIZERS AND MSVC)
+    get_target_property(cpptrace_lib cpptrace::cpptrace ALIASED_TARGET)
+    target_compile_options(${cpptrace_lib} PRIVATE /fsanitize=address)
+endif()
 
 pybind11_add_module(py10x_kernel
         bnucleus.cpp
