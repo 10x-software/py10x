@@ -20,6 +20,8 @@ from ui_10x.rio.testlib.browser_helpers import (
     wait_until,
 )
 from ui_10x.rio.component_builder import DynamicComponent, UserSessionContext, session_context
+from ui_10x.rio.components.splitter import Splitter
+from ui_10x.rio.widgets import Label
 from ui_10x.traitable_editor import TraitableEditor
 from ui_10x.utils import ux_push_button
 from xxcommon.conftest import ts_instance
@@ -592,3 +594,71 @@ async def test_collection_editor_new_and_delete_entity(monkeypatch, ts_instance)
             del searchable_list
         finally:
             Person.collection().delete(row)  # no-op once the UI delete above succeeded
+
+
+def _shows(test_client, text: str):
+    return test_client.execute_js(f'[...document.querySelectorAll(".rio-text")].some(el => el.innerText === {text!r})')
+
+
+async def test_collection_editor_set_pane(mock_db_ops) -> None:
+    """Rio counterpart of the Qt set_pane test, on a rendered splitter: the added pane must take its stretch, and the
+    rebuild that each replace_widget triggers must keep the panes' current (dragged) proportions, as Qt keeps their sizes."""
+    with INTERACTIVE():
+        ce: CollectionEditor | None = None
+        widget                      = None
+
+        def on_session_start(session):
+            nonlocal ce, widget
+            ctx             = UserSessionContext()
+            ctx.interactive = BTP.current()
+            session.attach(ctx)
+            with session_context(session):
+                ce      = CollectionEditor(coll = Collection(cls = Person))
+                widget  = ce.main_widget()
+
+        app = rio.App(
+            name                = 'collection_editor_set_pane_test',
+            build               = lambda: DynamicComponent(widget),
+            on_session_start    = on_session_start,
+        )
+        async with rio.testing.BrowserClient(app) as test_client:
+            await asyncio.sleep(UI_SETTLE_S)
+            session = test_client.get_component(DynamicComponent).session
+
+            with session_context(session):
+                ce.set_pane(1, Label('Extra'))
+            await wait_until(lambda: _shows(test_client, 'Extra'), message = 'the added pane to show')
+            splitter = test_client.get_component(Splitter)
+            assert (ce.num_panes, len(splitter.children), splitter.child_proportions) == (2, 3, [1, 2, 2])
+
+            with session_context(session):
+                ce.set_pane(1, Label('Other'))
+                for index in (-1, 3):
+                    with pytest.raises(IndexError):
+                        ce.set_pane(index, Label('Rejected'))
+            await wait_until(lambda: _shows(test_client, 'Other'), message = 'the replaced pane to show')
+            assert not await _shows(test_client, 'Extra')
+            assert ce.num_panes == 2
+
+            splitter.child_proportions = [1, 3, 1]  #-- as if a handle were dragged
+            await _select_entity(test_client, 'Ilya|Pevzner')  #-- replace_widget(1, ...) rebuilds the splitter
+            await wait_for_input_values(
+                test_client,
+                weight_index    = 7,
+                weight          = '200.00',
+                unit_index      = 8,
+                unit            = 'LB',
+                timeout_ms      = _CE_TIMEOUT,
+            )
+            assert await _shows(test_client, 'Other')
+            splitter = test_client.get_component(Splitter)
+            assert (len(splitter.children), splitter.child_proportions) == (3, [1, 3, 1])
+
+            searchable_list                         = ce.searchable_list
+            session[UserSessionContext].interactive = None
+
+        searchable_list.release()
+        widget.component    = None
+        widget.subcomponent = None
+        widget              = None
+        ce                  = None  #-- the session still holds on_session_start, whose cells hold both

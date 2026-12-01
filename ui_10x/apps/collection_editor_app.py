@@ -82,7 +82,7 @@ class CEApp(Traitable):
 
         sp.add_widget(ux.Widget())
         sp.set_stretch_factor(0, 1)
-        sp.set_stretch_factor(1, 2)  #-- TODO: set it for extra panes as needed
+        sp.set_stretch_factor(1, 2)  #-- does nothing: there is no pane 1, and an index with no pane is ignored
 
         self.main_w = sp
 

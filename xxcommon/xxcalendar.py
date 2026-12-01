@@ -152,6 +152,7 @@ class Calendar(NamedTraitable):
         if adjusted_for:
             ca = CalendarAdjustment.existing_instance_by_id(_id_value = adjusted_for, _throw = False)
             if ca:
+                non_working_days = set(non_working_days)    #-- parse() may return another calendar's cached set
                 self.add_days(non_working_days, *ca.add_days)
                 self.remove_days(non_working_days, *ca.remove_days)
 

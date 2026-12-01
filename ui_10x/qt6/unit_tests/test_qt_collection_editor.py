@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import QListWidget
 
 from core_10x.code_samples.person import Person
 from core_10x.exec_control import CACHE_ONLY, INTERACTIVE
+import ui_10x.qt6.platform_implementation as ux
 from ui_10x.collection_editor import Collection, CollectionEditor
 from ui_10x.qt6.testlib import qt_helpers as h
 from ui_10x.traitable_editor import TraitableEditor
@@ -88,6 +89,41 @@ def test_collection_editor(mock_db_ops) -> None:
 
         _edit(widget, change_unit)
         assert _weight(widget) == ('90,702.95', 'G')
+        _release(ce, widget)
+
+
+def _stretch(pane) -> int:
+    return pane.sizePolicy().horizontalStretch()  #-- where QSplitter.setStretchFactor puts it
+
+
+def test_collection_editor_set_pane(mock_db_ops) -> None:
+    """Below num_panes set_pane replaces that pane, at num_panes it adds one stretched like the first; else IndexError."""
+    with INTERACTIVE():
+        ce, widget  = _editor()
+        sp          = ce.main_w
+        extra       = ux.Label('Extra')
+        ce.set_pane(1, extra)
+        assert (ce.num_panes, sp.count(), sp.widget(2)) == (2, 3, extra)
+        assert _stretch(extra) == _stretch(sp.widget(1)) == 2
+
+        other = ux.Label('Other')
+        ce.set_pane(1, other)
+        assert (ce.num_panes, sp.count(), sp.widget(2)) == (2, 3, other)
+
+        for index in (-1, 3):
+            with pytest.raises(IndexError):
+                ce.set_pane(index, ux.Label('Rejected'))
+        assert (ce.num_panes, sp.count()) == (2, 3)
+
+        widget.resize(1200, widget.height())  #-- room for the stocker's minimum width, which Qt would grow the window to
+        ux.Application.processEvents()
+        a, b, c = sp.sizes()
+        sp.setSizes([a, b - 300, c + 300])  #-- as if a handle were dragged, within each pane's minimum (else Qt clamps it)
+        dragged = sp.sizes()
+        _select(widget, 'Ilya|Pevzner')
+        assert _weight(sp.widget(1)) == ('200.00', 'LB'), 'selecting an entity must still fill pane 0'
+        assert sp.widget(2) is other
+        assert all(abs(size - want) <= 1 for size, want in zip(sp.sizes(), dragged, strict = True)), (sp.sizes(), dragged)
         _release(ce, widget)
 
 
