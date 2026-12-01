@@ -45,11 +45,15 @@ class Nucleus:
     def __repr__(self):
         return self.to_str()
 
+    #-- values of different classes are never equal, and the class is in the hash; it relies on same_values(a, b) => a.to_id() == b.to_id()
     def __eq__(self, other):
-        return isinstance(other, Nucleus) and self.__class__.same_values(self, other)
+        return type(other) is type(self) and self.__class__.same_values(self, other)
 
     def __ne__(self, other):
-        return not isinstance(other, Nucleus) or not self.__class__.same_values(self, other)
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash((self.__class__, self.to_id()))
 
     def to_str(self) -> str:
         return str(self)
