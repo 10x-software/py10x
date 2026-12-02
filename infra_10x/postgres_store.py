@@ -268,7 +268,8 @@ class PostgresStore(IbisStore, resource_name = 'POSTGRES_DB'):
         return bool(rows)
 
     def _json_ts_merge_sql(self, obj_parts: list[str]) -> str:
-        merge = f'jsonb_build_object({", ".join(obj_parts)})'
+        # A NULL value leaves the field out, as json_merge_patch does on DuckDB (a row without the field compares unchanged).
+        merge = f'jsonb_strip_nulls(jsonb_build_object({", ".join(obj_parts)}))'
         return f'(CAST(? AS jsonb) || {merge})'
 
     def _decode_data(self, val) -> dict:

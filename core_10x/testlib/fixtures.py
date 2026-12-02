@@ -25,6 +25,14 @@ def with_transactions(request, ts_instance, monkeypatch):
     yield use_transactions
 
 
+def stamp_user_as(monkeypatch, store, user: str) -> None:
+    """Make ``store`` stamp ``user`` into ``T.TS_USER`` fields."""
+    monkeypatch.setattr(store, 'auth_user', lambda: user)
+    if hasattr(store, '_auth_user_sql_expr'):  #-- Postgres stamps SQL current_user: bind the user instead
+        monkeypatch.setattr(store, '_auth_user_sql_expr', lambda: 'CAST(? AS VARCHAR)')
+        monkeypatch.setattr(store, '_auth_user_sql_params', lambda: [user])
+
+
 @pytest.fixture
 def stub_log_logger(request):
     """Install :class:`StubLogLogger` as the global ``LOGGER`` for synchronous ``LOG.*`` tests.

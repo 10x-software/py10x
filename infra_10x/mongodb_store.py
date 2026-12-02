@@ -37,7 +37,6 @@ if TYPE_CHECKING:
 
 _REV        = Nucleus.REVISION_TAG()
 _TS_TIME    = T.TS_TIME.value()
-_TS_USER    = T.TS_USER.value()
 
 # These divide a URI millisecond count by 1000. maxStalenessSeconds is not one of them.
 _MS_TIMEOUT_VALIDATORS = frozenset((
@@ -106,30 +105,30 @@ class MongoCollection(TsCollection):
         return self.coll.count_documents(query.prefix_notation() if query else {}, **self._session_kw())
 
     def _prepare_to_save(self, serialized_traitable):
-        doc         = dict(serialized_traitable)
-        ts_fields   = doc.pop(TS_FIELDS_TAG, None) or {}
-        doc |= {field: self.store.auth_user() for field, kind in ts_fields.items() if kind == _TS_USER}
-        return doc, ts_fields, doc[self.s_id_tag]
+        """The document and its store-side fields' values (``field`` → update expression)."""
+        doc     = dict(serialized_traitable)
+        stamps  = {field: '$$NOW' if kind == _TS_TIME else {'$literal': self.store.auth_user()} for field, kind in (doc.pop(TS_FIELDS_TAG, None) or {}).items()}
+        return doc, stamps, doc[self.s_id_tag]
 
     def save_new(self, serialized_traitable: dict, overwrite: bool = False) -> dict:
-        doc, ts_fields, id_value    = self._prepare_to_save(serialized_traitable)
-        rev_tag                     = _REV
+        doc, stamps, id_value   = self._prepare_to_save(serialized_traitable)
+        rev_tag                 = _REV
 
         # TODO: overwrite via save(), not save_new() so that revision is incremented rather than reset
         doc[rev_tag] = 1
 
         try:
-            if not ts_fields and not overwrite:
+            if not stamps and not overwrite:
                 res = self.coll.insert_one(doc, **self._session_kw())
                 assert res.acknowledged, f'{self.coll} insert_one not acknowledged for {self.s_id_tag}={id_value!r}'
                 return {rev_tag: 1}
 
             result, _matched = self._apply_update(
                 {self.s_id_tag: id_value} if overwrite else {self.s_id_tag: id_value, rev_tag: {'$exists': False}},
-                [{'$replaceWith': {'$literal': doc}}, *({'$set': {field: '$$NOW'}} for field, kind in ts_fields.items() if kind == _TS_TIME)],
+                [{'$replaceWith': {'$literal': doc}}, *([{'$set': stamps}] if stamps else [])],
                 upsert      = True,
                 rev         = 1,
-                ts_fields   = ts_fields,
+                ts_fields   = stamps,
             )
         except DuplicateKeyError as e:
             raise TsDuplicateKeyError(self.collection_name(), {self.s_id_tag: id_value}) from e
@@ -144,16 +143,17 @@ class MongoCollection(TsCollection):
         if revision == 0:
             return self.save_new(serialized_traitable)
 
-        doc, ts_fields, id_value = self._prepare_to_save(serialized_traitable)
+        doc, stamps, id_value = self._prepare_to_save(serialized_traitable)
 
         filter      = {}
         pipeline    = []
         MongoCollectionHelper.prepare_filter_and_pipeline(doc, filter, pipeline)
-        if ts_time := [field for field, kind in ts_fields.items() if kind == _TS_TIME]:
-            #-- stamp only when the revision moves: carry the stored stamps through the helper's $replaceRoot
-            next(stage for stage in pipeline if '$replaceRoot' in stage)['$replaceRoot']['newRoot'].update({field: f'${field}' for field in ts_time})
-            pipeline.append({'$set': {field: {'$cond': [{'$eq': [f'${_REV}', revision]}, f'${field}', '$$NOW']} for field in ts_time}})
-        result, matched = self._apply_update(filter, pipeline, upsert = False, rev = revision, ts_fields = ts_fields)
+        if stamps:
+            #-- store-side values are not a change by themselves: set them only when the revision moves,
+            #-- carrying the stored ones through the helper's $replaceRoot
+            next(stage for stage in pipeline if '$replaceRoot' in stage)['$replaceRoot']['newRoot'].update({field: f'${field}' for field in stamps})
+            pipeline.append({'$set': {field: {'$cond': [{'$eq': [f'${_REV}', revision]}, f'${field}', value]} for field, value in stamps.items()}})
+        result, matched = self._apply_update(filter, pipeline, upsert = False, rev = revision, ts_fields = stamps)
 
         if not matched:  #-- e.g. restore from deleted
             raise AssertionError(f'{self.coll} {id_value} has been most probably inappropriately restored from deleted')

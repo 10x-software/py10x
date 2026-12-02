@@ -2204,6 +2204,7 @@ def test_serialize_skips_ts_traits_and_post_serialize_marks_ts_fields():
 class SelectivePostSerializeEv(Traitable, keep_history = False, immutable = False):
     """Marks only ``saved_at`` for stamping — optional TS introduction on save."""
 
+    value: int          = T(0)
     saved_at: datetime  = T(T.TS_TIME)
     saved_by: str       = T(T.TS_USER)
 
@@ -2223,6 +2224,10 @@ def test_selective_post_serialize_skips_hydrate_for_omitted_ts_traits(ts_instanc
         assert ev.is_set(ev.T.saved_at)
         assert not ev.is_set(ev.T.saved_by)
 
+        ev.save().throw()  #-- a newly marked store-side trait is not a change by itself
+        assert not ev.is_set(ev.T.saved_by)
+
+        ev.value = 1
         ev.save().throw()
         assert ev.is_set(ev.T.saved_at)
         assert ev.is_set(ev.T.saved_by)

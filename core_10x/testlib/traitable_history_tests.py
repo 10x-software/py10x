@@ -14,7 +14,7 @@ from typing import Self
 from core_10x.exec_control import CACHE_ONLY, GRAPH_OFF, GRAPH_ON, INTERACTIVE
 from core_10x.py_class import PyClass
 from core_10x.rc import RC, RC_TRUE
-from core_10x.testlib.fixtures import with_transactions
+from core_10x.testlib.fixtures import stamp_user_as, with_transactions
 from core_10x.traitable import AsOfContext, StorableHelper, StorableHelperWithHistory, T, Traitable, TraitableHistory
 from core_10x.traitable_id import ID
 from core_10x.ts_store import TsDuplicateKeyError
@@ -98,7 +98,7 @@ class PersonTraitableBase(Traitable):
 
 
 class MutableWithTsTimeBase(Traitable):
-    """Mutable (keeps history) traitable that stamps a store-side time on every save.
+    """Mutable (keeps history) traitable that stamps a store-side time and user on every save.
 
     Exercises ``add_ts`` + hydrate on *update* (rev >= 1), not only insert via ``save_new``.
     """
@@ -106,6 +106,7 @@ class MutableWithTsTimeBase(Traitable):
     name: str           = T(T.ID)
     value: int          = T()
     saved_at: datetime  = T(T.TS_TIME)
+    saved_by: str       = T(T.TS_USER)
 
 
 NameValueTraitable  = type(f'PersonTraitable{uuid6.uuid7().hex}', (NameValueTraitableBase,), {'__module__': __name__})
@@ -314,21 +315,26 @@ class TestTraitableHistory:
         assert loaded.get_revision() == 2
         assert loaded.is_trait_valid(loaded.trait('saved_at'))
 
-    def test_mutable_ts_time_unchanged_save(self, test_store, clock_freezer):
-        """A TS_TIME stamp alone is not a change: an unchanged save keeps rev, stamp and history."""
+    def test_mutable_ts_unchanged_save(self, test_store, clock_freezer, monkeypatch):
+        """Store-side values alone are not a change: an unchanged save, even by another user, keeps rev, stamps and history."""
         obj = MutableWithTsTime(name = f'ts-same-{uuid6.uuid7().hex}', value = 1, _replace = True)
         obj.save().throw()
-        at1 = obj.saved_at
+        at1, by1 = obj.saved_at, obj.saved_by
 
         clock_freezer.utcnow()
+        stamp_user_as(monkeypatch, test_store, 'another_user')
         obj.save().throw()
-        assert obj.get_revision() == 1
-        assert obj.saved_at == at1
+        assert (obj.get_revision(), obj.saved_at, obj.saved_by) == (1, at1, by1)
         assert len(MutableWithTsTime.history()) == 1
 
         obj.reload()
-        assert obj.get_revision() == 1
-        assert obj.saved_at == at1
+        assert (obj.get_revision(), obj.saved_at, obj.saved_by) == (1, at1, by1)
+
+        obj.value = 2
+        obj.save().throw()
+        assert obj.get_revision() == 2
+        assert obj.saved_at > at1
+        assert obj.saved_by == 'another_user'
 
     def test_traitable_class_history_methods(self, test_store, test_collection, clock_freezer):
         """Test Traitable class history methods."""
