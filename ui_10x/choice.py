@@ -9,7 +9,7 @@ class Choice:
     """
     choices     - a dict of labels to tags values or Directory; if given, f_choices is ignored
     f_choices   - a fully bound function that must return choices (see above)
-    leaves_only - with a Directory, a click on an inner node never selects it (on Rio, it still opens the node)
+    leaves_only - with a Directory, a click on an inner node never selects it
 
     Q1: do we want to allow setting tags_selected with tags outside of all_choices? If so, what about updating all_choices
         and potentially saving such Choice instance?

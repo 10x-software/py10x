@@ -168,7 +168,7 @@ class ChoiceWidget(TraitWidget, ux.Widget, widget_type = Ui.WIDGET_TYPE.CHOICE):
         if not self.choice.directory:
             value = self.choice.inverted_choices.get(value)
         elif value:
-            value = self.trait.to_str(value)  #-- e.g. a type trait's class: Qt's set_text raises on it, Rio fails to serialize it
+            value = self.trait.to_str(value)  #-- a tree has no labels, and the value may not be a str, e.g. a type trait's class
 
         if not value:
             value = ''
