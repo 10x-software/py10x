@@ -11,6 +11,7 @@ from core_10x.code_samples.person import Person as BasePerson
 from core_10x.concrete_traits import datetime_trait
 from core_10x.package_refactoring import PackageRefactoring
 from core_10x.rc import RC_TRUE
+from core_10x.testlib.fixtures import stamp_user_as
 from core_10x.trait_definition import T
 from core_10x.ts_store import TsDuplicateKeyError
 
@@ -128,7 +129,7 @@ class TestTSStore:
         assert p._rev + 6 == _rev
         assert collection.load(p.id().value) == serialized_entity
 
-    def test_save_with_ts_fields(self, ts_setup):
+    def test_save_with_ts_fields(self, ts_setup, monkeypatch):
         """FOAU / RETURNING hydrate path: rev must bump on update and return store fields.
 
         Complements ``test_save`` (no ``_ts_fields`` → plain update / no hydrate).
@@ -159,11 +160,33 @@ class TestTSStore:
         assert '_at' in r3
         assert collection.load(doc_id)['name'] == 'v3'
 
-        # Same body without prior _at literal + re-mark for stamp → still hydrates _at.
+        # Store-side values alone are not a change: an unchanged save writes nothing and hydrates the stored values.
+        def stamped_both(body: dict) -> dict:
+            return ts_store.add_ts('_who', T.TS_USER, ts_store.add_ts('_at', T.TS_TIME, body))
+
         same    = collection.load(doc_id)
         body    = {k: v for k, v in same.items() if k != '_at'}
-        r_same  = collection.save(ts_store.add_ts('_at', T.TS_TIME, body))
-        assert '_at' in r_same
+        time.sleep(0.001)
+        r_same  = collection.save(stamped_both(dict(body)))
+        assert r_same == {'_rev': 3, '_at': same['_at']}  #-- a newly marked field the row lacks stays absent
+        assert collection.load(doc_id) == same
+
+        r4 = collection.save(stamped_both(body | {'name': 'v4'}))
+        assert r4['_rev'] == 4
+        assert r4['_who']
+        stored = collection.load(doc_id)
+
+        # Nor is another user's save: the stored user stays, until something changes.
+        stamp_user_as(monkeypatch, ts_store, 'another_user')
+        time.sleep(0.001)
+        r_other = collection.save(stamped_both(body | {'name': 'v4', '_rev': 4}))
+        assert r_other == {'_rev': 4, '_at': stored['_at'], '_who': stored['_who']}
+        assert collection.load(doc_id) == stored
+
+        r5 = collection.save(stamped_both(body | {'name': 'v5', '_rev': 4}))
+        assert r5['_rev'] == 5
+        assert r5['_at'] > stored['_at']
+        assert r5['_who'] == 'another_user'
 
     def test_delete_restore(self, ts_setup):
         ts_store, p, _p1, c, _c1, Person, _Person1  = ts_setup  # noqa: N806

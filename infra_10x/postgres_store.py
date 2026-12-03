@@ -235,6 +235,9 @@ class PostgresStore(IbisStore, resource_name = 'POSTGRES_DB'):
         # ISO-like string for datetime_trait in the JSONB blob (no % for psycopg pyformat).
         return f'to_char({self._server_time_col_sql_expr()}, \'YYYY-MM-DD"T"HH24:MI:SS.US\')'
 
+    def _json_field_text_sql(self, field: str) -> str:
+        return f"({_DATA} ->> '{field}')"
+
     def _auth_user_sql_expr(self) -> str:
         # Server-side logged-in role — not Resource.username.
         return 'current_user'
@@ -265,7 +268,8 @@ class PostgresStore(IbisStore, resource_name = 'POSTGRES_DB'):
         return bool(rows)
 
     def _json_ts_merge_sql(self, obj_parts: list[str]) -> str:
-        merge = f'jsonb_build_object({", ".join(obj_parts)})'
+        # A NULL value leaves the field out, as json_merge_patch does on DuckDB (a row without the field compares unchanged).
+        merge = f'jsonb_strip_nulls(jsonb_build_object({", ".join(obj_parts)}))'
         return f'(CAST(? AS jsonb) || {merge})'
 
     def _decode_data(self, val) -> dict:
