@@ -442,6 +442,28 @@ class TestCalendar:
         """Test that intersection is an alias for AND."""
         assert Calendar.intersection == Calendar.AND
 
+    def test_intersection_after_an_empty_result(self):
+        """An empty running result was taken for 'no operand yet', so the next calendar's days were added."""
+        jan, feb, mar = date(2025, 1, 1), date(2025, 2, 1), date(2025, 3, 1)
+        with CACHE_ONLY():
+            for name, days in [('A', [jan]), ('AB', [jan, feb]), ('B', [feb]), ('C', [mar]), ('EMPTY', [])]:
+                Calendar(_replace = True, name = name, non_working_days = days)
+
+            assert Calendar.AND('A', 'AB').non_working_days == [jan]
+            assert Calendar.AND('A', 'B', 'C').non_working_days == []
+            assert Calendar.AND('A', 'AB', 'C').non_working_days == []
+            assert Calendar.AND('A', 'EMPTY').non_working_days == []
+
+    def test_combination_of_combinations(self):
+        """Every operation wrote into one set, so the outer operation's second operand started from its first."""
+        jan, feb, mar, apr = date(2025, 1, 1), date(2025, 2, 1), date(2025, 3, 1), date(2025, 4, 1)
+        with CACHE_ONLY():
+            for name, days in [('A', [jan]), ('AB', [jan, feb]), ('B', [feb]), ('C', [mar]), ('D', [apr])]:
+                Calendar(_replace = True, name = name, non_working_days = days)
+
+            assert Calendar.AND(Calendar.OR('A', 'B'), Calendar.OR('C', 'D')).non_working_days == []
+            assert Calendar.AND(Calendar.OR('A', 'C'), Calendar.OR('AB', 'D')).non_working_days == [jan]
+
     def test_add_non_working_days(self):
         """Test add_non_working_days instance method."""
         # Test the class method that add_non_working_days would use

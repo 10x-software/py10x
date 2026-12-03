@@ -141,6 +141,11 @@ class TestRDate:
         assert RDate.same_values(rd1, rd2) is True
         assert RDate.same_values(rd1, rd3) is False
 
+    def test_hashable(self):
+        assert hash(RDate('3M')) == hash(RDate('3M'))
+        assert len({RDate('3M'), RDate('3M'), RDate('6M')}) == 2
+        assert RDate('3M') != TENOR_FREQUENCY.MONTH
+
     def test_apply_basic(self):
         """Test apply method with basic calendar operations."""
         rd          = RDate('3M')
