@@ -44,6 +44,9 @@ def test_picking_a_class_shows_its_collection(mock_db_ops) -> None:
         h.click(h.trait_widgets(widget)['current_class'].button)
         picker  = h.dialog('Pick your choice')
         tree    = picker.findChildren(QTreeWidget)[0]
+        h.click_item(tree, h.tree_items(tree)['core_10x'])
+        assert picker.is_visible() and not app.current_class, 'a package is not a class to pick'
+
         h.click_item(tree, h.tree_items(tree)['core_10x.code_samples.person.Person'])
 
         assert not picker.is_visible(), 'picking a class closes the picker'

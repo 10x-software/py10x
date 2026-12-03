@@ -151,7 +151,11 @@ class ChoiceWidget(TraitWidget, ux.Widget, widget_type = Ui.WIDGET_TYPE.CHOICE):
 
         traitable   = self.trait_editor.traitable
         trait       = self.trait
-        self.choice = Choice(f_choices = lambda: traitable.get_choices(trait), f_selection_callback = lambda item: self.on_selection(item))
+        self.choice = Choice(
+            f_choices               = lambda: traitable.get_choices(trait),
+            f_selection_callback    = lambda item: self.on_selection(item),
+            leaves_only             = trait.ui_hint.param('leaves_only', False),
+        )
 
     def display_text(self) -> str:
         return self.line_edit.text()
@@ -163,6 +167,8 @@ class ChoiceWidget(TraitWidget, ux.Widget, widget_type = Ui.WIDGET_TYPE.CHOICE):
     def _set_value(self, value):
         if not self.choice.directory:
             value = self.choice.inverted_choices.get(value)
+        elif value:
+            value = self.trait.to_str(value)  #-- e.g. a type trait's class: Qt's set_text raises on it, Rio fails to serialize it
 
         if not value:
             value = ''

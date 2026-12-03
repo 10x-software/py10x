@@ -9,17 +9,19 @@ class Choice:
     """
     choices     - a dict of labels to tags values or Directory; if given, f_choices is ignored
     f_choices   - a fully bound function that must return choices (see above)
+    leaves_only - with a Directory, a click on an inner node never selects it (on Rio, it still opens the node)
 
     Q1: do we want to allow setting tags_selected with tags outside of all_choices? If so, what about updating all_choices
         and potentially saving such Choice instance?
     """
-    def __init__(self, choices = XNone, f_choices = None, f_selection_callback = None, **kwargs):
+    def __init__(self, choices = XNone, f_choices = None, f_selection_callback = None, leaves_only = False, **kwargs):
         self.choices: dict          = XNone
         self.inverted_choices: dict = XNone
         self.f_choices              = None
         self.f_selection_cb         = None
         self.directory: Directory   = None
         self.kwargs                 = {}
+        self.leaves_only            = leaves_only
 
         self.values_selected = []
 
@@ -64,7 +66,7 @@ class Choice:
         if self.directory:
             return UxTreeViewer(
                 self.directory,
-                select_hook = lambda dir: self.on_item_selected(dir, dir.value, False),
+                select_hook = self.on_dir_selected,
                 **self.kwargs
             )
 
@@ -73,6 +75,10 @@ class Choice:
             select_hook = lambda item_value: self.on_item_selected(None, item_value, True),
             **self.kwargs
         )
+
+    def on_dir_selected(self, dir: Directory):
+        if dir.is_leaf() or not self.leaves_only:
+            self.on_item_selected(dir, dir.value, False)
 
     def on_item_selected(self, dir: Directory, item, convert_choice: bool):
         item_value = self.choices.get(item) if convert_choice else item

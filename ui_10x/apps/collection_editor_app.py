@@ -16,7 +16,7 @@ class CEApp(Traitable):
     main_store_uri: str             = RT()
     top_package: str                = RT()
     exclude_packages: list          = RT(Ui(flags = Ui.HIDDEN))
-    current_class: type             = RT(Ui.choice(stretch = 1))
+    current_class: type             = RT(Ui.choice(stretch = 1, leaves_only = True))  #-- the tree's inner nodes are packages
 
     my_editor: TraitableEditor      = RT()
     col_editor: CollectionEditor    = RT()
