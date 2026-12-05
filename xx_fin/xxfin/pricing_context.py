@@ -25,6 +25,7 @@ class SimplePricingContext(Traitable):
     md_date: date               = T(T.NOT_EMPTY)       // 'Mkt Data Date'
     snapshot: SNAPSHOT          = T(SNAPSHOT.CLOSE)    // 'Mkt Data Date time snapshot, most often symbolic'
     pricing_date: date          = RT()                 // 'the date present values are taken to; md_date by default (not part of md_basis: the mkt data is the same)'
+    fixings_date: date          = RT()                 // 'fixings are actual up to this date (incl.), projected from the fwd curves in effect after it; md_date by default'
 
     md_basis: dict              = RT()  #-- TODO: EVAL_ONCE | READ_ONLY ?
 
@@ -34,6 +35,17 @@ class SimplePricingContext(Traitable):
     def pricing_date_set(self, trait, d: date) -> RC:
         if d < self.md_date:
             return RC(False, f'pricing_date {d} must not be before md_date {self.md_date}')
+        return self.raw_set_trait_value(trait, d)
+
+    ## The fixings cutoff, separate from md_date for the P&L explain: e.g., pricing on the new day's mkt (md_date = pd = new) with
+    ## the prev day's fixings knowledge (fixings_date = prev), so the fixings in (prev, new] are projected, not actual.
+    ## It may be before md_date (then the projection is off the md_date curves, which the explain sets to the prev day's), not after pd
+    def fixings_date_get(self) -> date:
+        return self.md_date
+
+    def fixings_date_set(self, trait, d: date) -> RC:
+        if d > self.pricing_date:
+            return RC(False, f'fixings_date {d} must not be after pricing_date {self.pricing_date}')
         return self.raw_set_trait_value(trait, d)
 
     def md_basis_get(self) -> dict:

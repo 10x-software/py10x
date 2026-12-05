@@ -69,3 +69,20 @@ class TestCcy:
         assert Ccy.verified(strX) == Ccy(name = strX, _replace = True)
         with pytest.raises(ValueError, match = r'XXXXX does not exist in Store: <infra_10x.duckdb_store.DuckDbStore object at'):
             assert Ccy.verified(ccyX)
+
+    def test_verified_checks_the_store_once_per_ccy(self, monkeypatch):
+        checked = []
+        exists_in_store = Ccy.exists_in_store
+        monkeypatch.setattr(Ccy, 'exists_in_store', classmethod(lambda cls, id: checked.append(id) or exists_in_store(id)))
+        Ccy._ids_in_store.clear()
+
+        for _ in range(3):
+            assert Ccy.verified(self.usd) is self.usd and Ccy.verified(self.gbp) is self.gbp
+        assert checked == [self.usd.id(), self.gbp.id()]
+
+        #-- a miss is not kept: each call checks the store again, so a ccy added to it later passes then
+        ccyX = Ccy(name = 'XXXXX', _replace = True)
+        for _ in range(2):
+            with pytest.raises(ValueError, match = 'XXXXX does not exist in Store'):
+                Ccy.verified(ccyX)
+        assert checked[2:] == [ccyX.id(), ccyX.id()]

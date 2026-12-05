@@ -1,3 +1,4 @@
+from core_10x.exec_control import CACHE_ONLY
 from core_10x.traitable import T, Traitable
 
 
@@ -29,5 +30,15 @@ class SelectableTraitableClass:
     """
     @classmethod
     def selected_class(cls) -> type[Traitable]:
+        """
+        The registered class, or cls itself if none is registered. Either way the answer comes from a record in memory after the first
+        call: the store is looked up once per session (a registration saved by another process later is not seen until a restart).
+        None registered: the record is an in-memory default (selected_class = cls) that is never saved. So the unregistered case behaves
+        as the registered one: the record's selected_class is a graph input (set it in a Scenario to price with another class, e.g., to
+        compare), and an in-process registration (SelectableTraitableRecord(..., _replace = True)) replaces it, re-pricing its dependents.
+        """
         record = SelectableTraitableRecord.existing_instance(selectable_base_class = cls, _throw = False)
-        return record.selected_class if record else cls
+        if record is None:
+            with CACHE_ONLY():
+                record = SelectableTraitableRecord(_replace = True, selectable_base_class = cls, selected_class = cls)
+        return record.selected_class

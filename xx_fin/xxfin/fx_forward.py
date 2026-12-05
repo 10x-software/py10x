@@ -55,7 +55,7 @@ class FXForward(FinInstrument):
         return ed if after < ed else XNone
 
     def lifecycle_transform(self) -> FinBasket:
-        if PricingContext.current().md_date < self.end_date:
+        if PricingContext.current().pricing_date < self.end_date:     ## pd: fires in memory too, when pd passes end_date (pd == md_date in the real lifecycle)
             return XNone
         return self.leaves.fire_lifecycle()
 
