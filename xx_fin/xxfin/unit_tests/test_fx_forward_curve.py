@@ -32,8 +32,8 @@ def quotes(crosses, md_basis):
         for rd in rdates:
             d = rd.apply(spot_date, cal, roll) if rd.symbol() != '1B' else rd.apply(md_date, cal, roll)
             dates.append(d)
-            r = FXForwardQuotable(mkt_name = cross, tenor = rd, **md_basis).quote
-            rates.append(r)
+            pts = FXForwardQuotable(mkt_name = cross, tenor = rd, **md_basis).quote
+            rates.append(spot_rate + pts)       ## forward quotes are points: outright - spot
         # rdates.insert(0, 'spot')
 
         quotes[cross] = (dates, rates)
@@ -64,6 +64,20 @@ class TestFxForwardCurve:
             for d, r in zip(dates, rates, strict = True):
                 calc = fxc.value(d)
                 assert r == pytest.approx(calc)
+
+    @pytest.mark.parametrize('built_before_bump', [False, True])
+    def test_FxForwardCurveSimple_spot_bump_moves_forwards(self, built_before_bump):
+        ## forwards are quoted as points (outright - spot), so a spot bump (as the risk engine does it, on graph) shifts the whole curve
+        bump = 0.01
+        for cross, (dates, rates) in self.quotes.items():
+            fxc_object  = self.fx_simple_curve_objects[cross]
+            spot        = FXSpotQuotable(mkt_name = cross, **self.md_basis)
+            if built_before_bump:
+                _ = fxc_object.payload
+            spot.quote  = rates[0] + bump
+            fxc         = fxc_object.payload
+            for d, r in zip(dates, rates, strict = True):
+                assert fxc.value(d) == pytest.approx(r + bump)
 
     def test_FxForwardCurveSimple_spot_and_fwd_non_flat_curve(self):
         for cross in self.crosses:

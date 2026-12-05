@@ -46,7 +46,7 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
         fwd_data_definition             = mao.quotable_stubs_by_class.get(FXForwardQuotable)
         forwards                        = {}
         quotables[FXForwardQuotable]    = forwards
-        stubs, dates = [], []
+        stubs, dates                    = [], []
         for stub in mao.create_quotable_stubs(FXForwardQuotable, fwd_data_definition, today):
             tenor       = stub['tenor']  ## stub does have tenor; trying to create FXForwardQuotable too early isn't good
             start_date  = today if tenor.symbol() == '1B' else spot_date
@@ -68,10 +68,14 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
         return quotables
 
     def payload_get(self) -> DateCurve:
-        fx_crv = DateCurve(beginning_of_time = self.md_date)
-        for quotables_by_date in self.quotables_by_class.values():
-            for d, quotable in quotables_by_date.items():
-                fx_crv.update(d, quotable.quote)
+        fx_crv                      = DateCurve(beginning_of_time = self.md_date)
+        quotables_by_class          = self.quotables_by_class
+        (spot_date, spot_quotable), = quotables_by_class[FXSpotQuotable].items()
+        spot                        = spot_quotable.quote
+        fx_crv.update(spot_date, spot)
+        ## the forwards are quoted as points (outright - spot), so the outrights depend on the spot: a spot move moves the whole curve
+        for d, quotable in quotables_by_class.get(FXForwardQuotable, {}).items():
+            fx_crv.update(d, spot + quotable.quote)
 
         ## if only spot rate is given (no forwards) then use it for all fx conversions
         if len(fx_crv.values) < 2:

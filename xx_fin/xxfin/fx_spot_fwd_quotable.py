@@ -22,6 +22,7 @@ class FXSpotQuotable(SingleMktQuote):
         return self.start_date
 
 class FXForwardQuotable(FXSpotQuotable):
+    ## quote: forward points = outright - spot (a plain difference, not pips); a source quoting outrights (or scaled points) is converted by its adaptor
     tenor: RDate        = T(T.ID | T.NOT_EMPTY)     // 'e.g., 1W, 3M'
     ## TODO: dcf needed only when there are quantities spec'ed per unit of time (like annualized rates)
     ##       FX rate is absolute for a given period, so dcf should not needed here

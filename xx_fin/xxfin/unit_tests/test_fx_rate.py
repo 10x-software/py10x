@@ -25,10 +25,10 @@ def quotes(crosses, provider, md_date, snapshot):
         cal     = mc.calendar
         roll    = mc.roll_rule
 
-        dates = []
-        rates = []
+        dates       = []
+        rates       = []
+        spotrate    = FXSpotQuotable(mkt_name = cross, provider_name = provider, md_date = md_date, snapshot = snapshot).quote
         if SPOT:
-            spotrate = FXSpotQuotable(mkt_name = cross, provider_name = provider, md_date = md_date, snapshot = snapshot).quote
             dates.append(spot)
             rates.append(spotrate)
 
@@ -37,9 +37,9 @@ def quotes(crosses, provider, md_date, snapshot):
             for rd in rdates:
                 d = rd.apply(spot, cal, roll) if rd.symbol() != '1B' else rd.apply(md_date, cal, roll)
                 dates.append(d)
-                r = FXForwardQuotable(mkt_name = cross, tenor = rd, provider_name = provider, md_date = md_date,
-                                      snapshot = snapshot).quote
-                rates.append(r)
+                pts = FXForwardQuotable(mkt_name = cross, tenor = rd, provider_name = provider, md_date = md_date,
+                                        snapshot = snapshot).quote
+                rates.append(spotrate + pts)        ## forward quotes are points: outright - spot
             if SPOT:
                 rdates.insert(0, 'spot')
 
