@@ -430,14 +430,28 @@ class GitHelpers:
         return tags & {pattern}
 
     @classmethod
-    def ls_remote_tags(cls, repo: Path, pattern: str) -> set[str]:
-        """Tag names on `origin` matching `pattern` (peeled `^{}` refs collapsed)."""
-        out             = cls.git(repo, 'ls-remote', '--tags', 'origin', pattern)
-        tags: set[str]  = set()
+    def tag_ids(cls, repo: Path, pattern: str) -> dict[str, str]:
+        """Local tags matching `pattern`: name -> the object its ref holds (the tag object, if annotated)."""
+        out = cls.git(repo, 'for-each-ref', '--format=%(objectname) %(refname:strip=2)', 'refs/tags')
+        ids = {name: sha for sha, name in (line.split(' ', 1) for line in out.splitlines())}
+        return {t: ids[t] for t in cls._tags_matching_glob(set(ids), pattern)}
+
+    @classmethod
+    def ls_remote_tag_ids(cls, repo: Path, pattern: str) -> dict[str, str]:
+        """Tags on `origin` matching `pattern`: name -> the object its ref holds, as in `tag_ids` (peeled `^{}` lines skipped)."""
+        out = cls.git(repo, 'ls-remote', '--tags', 'origin', pattern)
+        ids = {}
         for line in out.splitlines():
-            if '\t' in line:
-                tags.add(line.split('\t', 1)[1].removeprefix('refs/tags/').removesuffix('^{}'))
-        return cls._tags_matching_glob(tags, pattern)
+            sha, _, ref = line.partition('\t')
+            if ref and not ref.endswith('^{}'):
+                ids[ref.removeprefix('refs/tags/')] = sha
+
+        return {t: ids[t] for t in cls._tags_matching_glob(set(ids), pattern)}
+
+    @classmethod
+    def ls_remote_tags(cls, repo: Path, pattern: str) -> set[str]:
+        """Tag names on `origin` matching `pattern`."""
+        return set(cls.ls_remote_tag_ids(repo, pattern))
 
     @classmethod
     def tag_on_origin(cls, repo: Path, tag: str) -> bool:

@@ -374,6 +374,23 @@ def test_local_promote_work_requires_resync(remotes):
     assert 'v0.0.1rc1' in _remote_tags(remote)
 
 
+def test_resync_replaces_a_local_tag_that_origin_has_on_another_commit(remotes):
+    """An unpushed cut of a version that was then cut and pushed elsewhere: both sides have the tag, on
+    different commits. require_synced's fetch refuses to clobber it; resync takes origin's."""
+    repo, remote    = remotes
+    _run_pre(repo)
+    on_origin       = GitHelpers.tag_commit(remote, 'v0.0.1rc1')
+    GitHelpers.git(repo, 'tag', '-f', 'v0.0.1rc1', 'main')
+    assert GitHelpers.tag_commit(repo, 'v0.0.1rc1') != on_origin
+
+    with pytest.raises(RuntimeError, match = 'fetch'):
+        GitHelpers.require_synced(repo, ['v*'])
+
+    _run('resync', repo)
+    assert GitHelpers.tag_commit(repo, 'v0.0.1rc1') == on_origin
+    GitHelpers.require_synced(repo, ['v*'])
+
+
 def test_rerun_after_epilogue_pushed_without_tags(repo_with_downstream, remotes):
     """A `--no-push` run whose `main` was then pushed by hand: origin has the epilogue (pins, test
     group) but no tags. resync + re-run cuts the same versions; the already-applied epilogue edits
