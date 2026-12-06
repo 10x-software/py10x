@@ -8,8 +8,7 @@ if __name__ == '__main__':
     from core_10x.exec_control import GRAPH_ON
 
     #import matplotlib
-    from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
-    from xxfin.fin_calendar import FinCalendar
+    from xxcommon.rdate import RDate
     from xxfin.fx_forward_curve import FXForwardCurve, FXForwardCurveSimple
     from xxfin.fx_mkt_conventions import FXMktConventions
     from xxfin.snapshot import SNAPSHOT
@@ -84,7 +83,7 @@ if __name__ == '__main__':
         print(f'\nCompare interpolated values of fx fwd curve vs fx simple curve')
         start = md_date
         step = RDate('1M')
-        end = RDate('30Y').apply(max( ccy_curve.end_time(), funding_curve.end_time(), fx_simple_curve.end_time() ), FinCalendar.none(), BIZDAY_ROLL_RULE.NO_ROLL)
+        end = RDate('30Y').apply_no_roll(max( ccy_curve.end_time(), funding_curve.end_time(), fx_simple_curve.end_time() ))
         d = start
         dd = fvv = fsv = diffs = []
         while d < end:
@@ -93,7 +92,7 @@ if __name__ == '__main__':
             fsv.append(fs := fx_simple_curve.value(d))
             diffs.append(diff := fv-fs )
             print(f'{d} , {fv}, {fs}, {diff}')
-            d = step.apply(d, FinCalendar.none(), BIZDAY_ROLL_RULE.NO_ROLL)
+            d = step.apply_no_roll(d)
 
         """
 

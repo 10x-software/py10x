@@ -44,7 +44,6 @@ if __name__ == '__main__':
     end_dates       = []
     non_rolled_ed   = rolled_ed = swap_start_date
     while rolled_ed < swap_end_date:
-        # non_rolled_ed = swap_freq.apply(non_rolled_ed, FinCalendar.none, BIZDAY_ROLL_RULE.NO_ROLL)
         non_rolled_ed   = swap_freq.apply_no_roll(non_rolled_ed)
         rolled_ed       = RDate.roll_to_bizday(non_rolled_ed, cal, roll_rule)
         end_dates.append(rolled_ed)

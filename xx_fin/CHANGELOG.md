@@ -12,7 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`KNOWN_CALENDARS.NYSE`**: QuantLib's NYSE calendar, a base for US exchanges and price reporters. CME energy, Platts US and Argus US are open on Columbus and Veterans Day, unlike `US` (the SOFR calendar).
 - **AONIA and NZIONA** rate conventions (dev data): plugs for pricing, to be verified. ACT/365F, annual, Modified Following, a 2-day payment lag; spot T+1 for AONIA (AFMA), T+2 for NZIONA.
 
+### Changed
+- **`FinCalendar` dates** (breaking for dates outside them): non-working days are generated for 2020-01-01..2060-12-31 (was 1970..2070). The end is set by the longest deal, a 30Y swap (the zero curve's longest quote): one traded today ends in 2056, inside the end with a few years to spare. It moves out a year each year (30Y from 2031 ends in 2061), so `end_date` has to be pushed out as time goes on. A US calendar has about 4.7k non-working days (was 11k): off the graph, where `is_bizday` rebuilds the set from them on each call, that's the cost cut. Outside them `is_bizday` (and so every bizday step) raises instead of calling every day, weekends too, a business day; a calendar with no non-working days (`FinCalendar.none()`) still takes any date.
+
 ### Fixed
+- **`FinCalendar.none()` needs no store**: made in memory, as `Calendar.none()`.
 - **SONIA conventions** (dev data): a T+0 spot and no payment lag, as GBP SONIA OIS trade; both were 2 business days.
 - **€STR and SARON conventions** (dev data): ACT/360 on both legs (was ACT/365F) and a T+2 spot (was T+1).
 

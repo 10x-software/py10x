@@ -151,10 +151,10 @@ if __name__ == '__main__':
 
         # tenor           = RDate('5Y')
         # period_freq     = RDate('1Q')
-        period_cal          = FinCalendar.none
+        period_cal          = FinCalendar.none()
         period_roll_rule    = BIZDAY_ROLL_RULE.NO_ROLL
         pay_delay           = RDate('0C')
-        pay_calendar        = FinCalendar.none
+        pay_calendar        = FinCalendar.none()
         pay_roll_rule       = BIZDAY_ROLL_RULE.NO_ROLL
 
         for tenor in [ RDate('1Y'), RDate('5Y')]:
@@ -167,7 +167,7 @@ if __name__ == '__main__':
                                               pay_delay, pay_calendar, pay_roll_rule,
                                               ## add the rest of the defaults later
                                               )
-                        end         = tenor.apply(start, period_cal, period_roll_rule)
+                        end         = tenor.apply_no_roll(start)
                         full_dcf    = dc(start, end)
                         print(f'dc = {dc}, start/end = {start}/{end}, tenor/period freq = {tenor}/{period_freq}, ann = {ann}, full dcf = {full_dcf}')
                         assert  abs(ann - full_dcf) < eps

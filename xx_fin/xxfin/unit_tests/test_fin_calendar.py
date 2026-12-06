@@ -44,3 +44,18 @@ def test_adjusted():
         assert adjusted.ql_calendar.isBusinessDay(qd(day_of_mourning)) and not adjusted.ql_calendar.isBusinessDay(qd(made_up))
         assert not adjusted.ql_calendar.isBusinessDay(qd(date(2025, 10, 11)))       ## a Saturday
         assert not base.ql_calendar.isBusinessDay(qd(day_of_mourning)) and base.ql_calendar.isBusinessDay(qd(made_up))
+
+
+def test_outside_the_generated_dates():
+    ## nothing is generated outside start_date..end_date, not even weekends: is_bizday fails there rather than say yes; an empty calendar
+    ## is good for any date
+    from datetime import date, timedelta
+
+    with BTraitableProcessor.create_root(), DuckDbStore():
+        cal = FinCalendar(name = 'GB')
+        assert not cal.is_bizday(FinCalendar.start_date + timedelta(days = (5 - FinCalendar.start_date.weekday()) % 7))    ## its first Saturday
+        assert cal.next_bizday(date(2059, 12, 31)) == date(2060, 1, 2)
+        for d in (FinCalendar.start_date - timedelta(days = 1), FinCalendar.end_date + timedelta(days = 1)):
+            with pytest.raises(ValueError, match = 'is outside'):
+                cal.is_bizday(d)
+        assert FinCalendar.none().is_bizday(date(1999, 12, 31))

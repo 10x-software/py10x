@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import date
 
 import QuantLib as ql
+from core_10x.exec_control import CACHE_ONLY
 from core_10x.global_cache import cache
 from core_10x.named_constant import NamedConstant
 from core_10x.trait_definition import T
@@ -26,13 +27,14 @@ class FinCalendar(Calendar):
     ql_calendar_name: KNOWN_CALENDARS = T()
 
     ql_calendar: ql.Calendar
-    start_date: date    = date(1970, 1, 1)
-    end_date: date      = date(2070, 1, 1)
+    start_date: date    = date(2020, 1, 1)      ## the dates the non-working days are generated for. The end covers the longest deal, a 30Y swap
+    end_date: date      = date(2060, 12, 31)    ## (the zero curve's longest quote): 2056 for one traded today. Push it out with time: 2061 by 2031
 
     @classmethod
     @cache
     def none(cls):
-        return FinCalendar(_replace = True, name = '__none__', non_working_days = [])
+        with CACHE_ONLY():  #-- in memory: _replace would look up the store, and needs one
+            return FinCalendar(_replace = True, name = '__none__', non_working_days = [])
 
 
     def ql_calendar_name_get(self):
@@ -73,5 +75,13 @@ class FinCalendar(Calendar):
                 d += 1
 
         return list(_gen())
+
+    def is_bizday(self, d: date) -> bool:
+        ## outside start_date..end_date nothing is generated, not even weekends: fail rather than call every day a bizday
+        ## (a calendar with no non-working days, e.g. none(), is good for any date)
+        days = self._non_working_days
+        if days and not self.start_date <= d <= self.end_date:
+            raise ValueError(f'{self.name}: {d} is outside {self.start_date}..{self.end_date}, the dates FinCalendar generates non-working days for')
+        return d not in days
 
 

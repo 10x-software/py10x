@@ -1,8 +1,6 @@
 from datetime import date
 
-from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
-
-from xxfin.fin_calendar import FinCalendar
+from xxcommon.rdate import RDate
 
 
 class FutureMonth:
@@ -46,18 +44,14 @@ class FutureMonth:
 
     @classmethod
     def next_fut_month(cls, contract: str, next_num: int = 1) -> str:
-        if not next_num:
-            return contract
-        d0 = FutureMonth.to_date(contract)
-        d1 = RDate(f'{next_num}M').apply(d0, FinCalendar.none(), BIZDAY_ROLL_RULE.NO_ROLL)
-        return FutureMonth.date_to_fut_month(d1)
+        return FutureMonth.date_to_fut_month(RDate(f'{next_num}M').apply_no_roll(FutureMonth.to_date(contract))) if next_num else contract
 
     @classmethod
     def number_of_next_fut_months(cls, contract: str, last_month_num: int, first_month_num: int = 1) -> list:
         if not last_month_num and not first_month_num:
             return [contract.upper()]
         d0 = FutureMonth.to_date(contract)
-        return [FutureMonth.date_to_fut_month(RDate(f'{i}M').apply(d0, FinCalendar.none(), BIZDAY_ROLL_RULE.NO_ROLL)) for i in range(first_month_num, last_month_num+1)]
+        return [FutureMonth.date_to_fut_month(RDate(f'{i}M').apply_no_roll(d0)) for i in range(first_month_num, last_month_num+1)]
 
     @classmethod
     def full_name(cls, contract: str) -> str:

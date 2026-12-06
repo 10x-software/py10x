@@ -197,6 +197,12 @@ class TestCalendar:
             date(2023, 7, 4),  # Independence Day
         ]
 
+    def test_none_needs_no_store(self):
+        #-- the empty calendar is made in memory: no store is configured here
+        cal = Calendar.none()
+        assert cal is Calendar.none() and cal.non_working_days == []
+        assert cal.is_bizday(date(2026, 12, 5)) and cal.next_bizday(date(2026, 12, 5)) == date(2026, 12, 6)    ## a Saturday, and on
+
     def test_add_days(self):
         """Test add_days class method."""
         days = {date(2023, 1, 1), date(2023, 1, 2)}

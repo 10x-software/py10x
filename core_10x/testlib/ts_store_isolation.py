@@ -31,8 +31,9 @@ inherit the outer's associations.
 
 Restore always re-publishes the **top** pin frame only.
 
-``dev_10x.pytest_plugin.test_isolation`` and :func:`unpin_ts_stores` share
-:func:`reset_traitable_process_state` + :func:`restore_pinned_ts_stores`.
+``dev_10x.pytest_plugin.test_isolation``, :func:`pin_current_ts_stores` and :func:`unpin_ts_stores`
+share :func:`reset_traitable_process_state` + :func:`restore_pinned_ts_stores`: the first test after a
+pin starts as clean as the rest.
 """
 
 from __future__ import annotations
@@ -140,6 +141,11 @@ def pin_current_ts_stores(*env_vars: _EnvVars.Var) -> None:
     re-applies them on every restore. A session/module fixture that assigns one otherwise
     loses it at the first isolation clear: the assigned value lives in the classproperty's
     ``@cache`` memo, which ``reset_traitable_process_state`` wipes.
+
+    Ends with :func:`reset_to_pinned_ts_stores`, as isolation does after each test: the setup's
+    ``@cache`` memos (e.g. made in a ``create_root``, unusable after it) and cached Traitables
+    would otherwise reach the first test only. So an assignment that isn't pinned is gone for the
+    first test too, as for every later one.
     """
 
     stores = set()
@@ -151,6 +157,17 @@ def pin_current_ts_stores(*env_vars: _EnvVars.Var) -> None:
             stores.update(Traitable.store_from_uri(n.uri) for n in NamedTsStore.load_many() if n.uri)
 
     _pin_stack.append(({k: v for k, v in TsStore.s_instances.items() if v in stores}, main_pin, vault_pin, env_vars))
+    reset_to_pinned_ts_stores()
+
+
+def reset_to_pinned_ts_stores() -> None:
+    """Reset as isolation does after each test, then re-publish the top pin frame.
+
+    For a fixture that seeds already-pinned stores (e.g. a package's dev data over a session
+    fixture's pinned stores): call it just before yield, as :func:`pin_current_ts_stores` does.
+    """
+    reset_traitable_process_state(assert_clean = False)
+    restore_pinned_ts_stores()
 
 
 def unpin_ts_stores() -> None:
@@ -164,8 +181,7 @@ def unpin_ts_stores() -> None:
     if not _pin_stack:
         return
     _pin_stack.pop()
-    reset_traitable_process_state(assert_clean = False)
-    restore_pinned_ts_stores()
+    reset_to_pinned_ts_stores()
 
 
 def restore_pinned_ts_stores() -> None:
