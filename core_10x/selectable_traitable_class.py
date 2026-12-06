@@ -1,5 +1,4 @@
-from core_10x.exec_control import CACHE_ONLY
-from core_10x.traitable import T, Traitable
+from core_10x.traitable import T, Traitable, cache
 
 
 class SelectableTraitableRecord(Traitable):
@@ -25,20 +24,12 @@ class SelectableTraitableClass:
 
     Callers then build via `ZeroRateCurve.selected_class()(**trait_values)` instead of
     `ZeroRateCurve(**trait_values)`, and transparently get CompanyZRC (or whatever is
-    registered) instead. `selectable_base_class` is a `type` ID trait, so the registration
+    registered when selected_class() is first called in the process) instead. `selectable_base_class` is a `type` ID trait, so the registration
     survives a future PackageRefactoring.move_class() rename of the base class itself.
     """
     @classmethod
+    @cache      #-- to switch the selection(s) within the same process, call SelectableTraitableClass.selected_class.clear() or
+                #-- AnyConcreteSubclass.selected_class.clear() - it clears every class.
     def selected_class(cls) -> type[Traitable]:
-        """
-        The registered class, or cls itself if none is registered. Either way the answer comes from a record in memory after the first
-        call: the store is looked up once per session (a registration saved by another process later is not seen until a restart).
-        None registered: the record is an in-memory default (selected_class = cls) that is never saved. So the unregistered case behaves
-        as the registered one: the record's selected_class is a graph input (set it in a Scenario to price with another class, e.g., to
-        compare), and an in-process registration (SelectableTraitableRecord(..., _replace = True)) replaces it, re-pricing its dependents.
-        """
         record = SelectableTraitableRecord.existing_instance(selectable_base_class = cls, _throw = False)
-        if record is None:
-            with CACHE_ONLY():
-                record = SelectableTraitableRecord(_replace = True, selectable_base_class = cls, selected_class = cls)
-        return record.selected_class
+        return record.selected_class if record else cls
