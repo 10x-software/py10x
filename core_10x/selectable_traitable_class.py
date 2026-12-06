@@ -1,4 +1,4 @@
-from core_10x.traitable import T, Traitable
+from core_10x.traitable import T, Traitable, cache
 
 
 class SelectableTraitableRecord(Traitable):
@@ -28,6 +28,8 @@ class SelectableTraitableClass:
     survives a future PackageRefactoring.move_class() rename of the base class itself.
     """
     @classmethod
+    @cache      #-- to switch the selection(s) within the same process, call SelectableTraitableClass.selected_class.clear() or
+                #-- AnyConcreteSubclass.selected_class.clear() - it clears every class.
     def selected_class(cls) -> type[Traitable]:
         record = SelectableTraitableRecord.existing_instance(selectable_base_class = cls, _throw = False)
         return record.selected_class if record else cls
