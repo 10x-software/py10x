@@ -184,12 +184,16 @@ class RDate(Nucleus):
         return self.apply(d, Calendar.none, BIZDAY_ROLL_RULE.NO_ROLL)
 
     @classmethod
-    def apply_rule(cls, d: date, cal: Calendar, roll_rule: BIZDAY_ROLL_RULE, comma_separated_rdates_str: str) -> date:
-        rdates = comma_separated_rdates_str.split(',')
-        for rdate_symbol in rdates:
+    def apply_rule(cls, d: date, cal: Calendar, roll_rule: BIZDAY_ROLL_RULE, comma_separated_rdates_str: str, roll_last_only: bool = False) -> date:
+        """
+        Applies the rdates left to right, rolling after each one; with roll_last_only, only the *B steps (so a '0B' still rolls) and the
+        result are rolled, e.g. '-1M,24C,0B,-3B' PRECEDING from 12/1/25: 11/1/25 (a Saturday) isn't rolled back to 10/31, so 24C gives 11/25
+        """
+        for rdate_symbol in comma_separated_rdates_str.split(','):
             rdate   = RDate(symbol = rdate_symbol)
-            d       = rdate.apply(d, cal, roll_rule)
-        return d
+            rolled  = not roll_last_only or rdate.freq is TENOR_FREQUENCY.BIZDAY
+            d       = rdate.apply(d, cal, roll_rule if rolled else BIZDAY_ROLL_RULE.NO_ROLL)
+        return roll_rule(d, cal) if roll_last_only else d
 
     def conversion_freq_multiplier(self, other_freq: TENOR_FREQUENCY) -> float:
         my_freq = self.freq

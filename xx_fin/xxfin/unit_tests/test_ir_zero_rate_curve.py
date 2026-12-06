@@ -66,7 +66,7 @@ def quantlib_selected():
     record = SelectableTraitableRecord(selectable_base_class = ZeroRateCurve, selected_class = ZeroRateCurveQL, _replace = True)
     assert record.save()
     yield
-    #-- the store is shared by the tests that follow; the cached record goes with the per-test cache clear
+    #-- the store is shared by the tests that follow; the record in memory and the selected_class() memo go with the per-test clear
     assert record.delete()
     assert not SelectableTraitableRecord.exists_in_store(record.id())
 

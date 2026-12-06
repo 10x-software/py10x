@@ -90,6 +90,8 @@ with CACHE_ONLY():
     assert out == date(2024, 4, 15)
 ```
 
+Each step is rolled by the roll rule; `roll_last_only = True` rolls only the `*B` steps (a `'0B'` still rolls) and the result, e.g. for WTI's expiry `'-1M,24C,0B,-3B'` from the 1st of the contract month with `PRECEDING` (the 25th of the prior month, rolled back to a bizday, then 3 bizdays back).
+
 ### Arithmetic and unit conversion
 
 ```python

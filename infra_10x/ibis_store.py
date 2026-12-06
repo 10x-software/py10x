@@ -498,8 +498,13 @@ class IbisStore(TsStore):
         """Dialect hook before ibis→polars scans (e.g. cast JSONB ``_data`` to string)."""
         return table
 
+    @cache
     def _ibis_table(self, collection_name: str):
-        """Logical collection name → ibis Table (physical name + :meth:`_prepare_ibis_table`)."""
+        """Logical collection name → ibis Table (physical name + :meth:`_prepare_ibis_table`).
+
+        Cached: ``con.table()`` is a catalog query, and every ``find`` (and each of its filter terms) needs the table. Forgotten
+        with the column map (:meth:`_forget_collection_columns`) and after ADD COLUMN, so its schema never lags the column map's.
+        """
         phys = self._physical_table_name(collection_name)
         return self._prepare_ibis_table(self._ibis_con.table(phys))
 
@@ -583,15 +588,16 @@ class IbisStore(TsStore):
         return {name: dtype.to_python() for name, dtype in schema.items()}
 
     def _forget_collection_columns(self, collection_name: str) -> None:
-        """Drop the ``@cache`` entry for ``collection_name`` (e.g. after CREATE / DROP)."""
+        """Drop the ``@cache`` entries (column map, ibis Table) for ``collection_name`` (e.g. after CREATE / DROP)."""
         self._collection_columns.cache.pop((self, collection_name), None)
+        self._ibis_table.cache.pop((self, collection_name), None)
 
     def _forget_all_collection_columns(self) -> None:
-        """Drop all ``@cache`` column maps for this store (e.g. after ROLLBACK of DDL)."""
-        cache = self._collection_columns.cache
-        for key in list(cache):
-            if key and key[0] is self:
-                del cache[key]
+        """Drop all ``@cache`` column maps and ibis Tables for this store (e.g. after ROLLBACK of DDL)."""
+        for cache in (self._collection_columns.cache, self._ibis_table.cache):
+            for key in list(cache):
+                if key and key[0] is self:
+                    del cache[key]
 
     def _catalog_collection_names(self) -> Iterable[str]:
         return [n for n in self._ibis_con.list_tables() if _MARKER_COLUMNS <= self._collection_columns(n).keys()]
@@ -669,6 +675,7 @@ class IbisStore(TsStore):
             ddl = self.s_ddl_types.get(typ := trait.serialize_to_types(), 'VARCHAR')
             self._execute(f'ALTER TABLE {self._qname(collection_name)} ADD COLUMN IF NOT EXISTS "{key}" {ddl}')
             cols[key] = typ
+            self._ibis_table.cache.pop((self, collection_name), None)
 
     def create_index(self, collection_name: str, name: str, trait_name: str | list[tuple[str, int]], col_trait_dir: dict, **index_args) -> str:
         """Create an index on ``collection_name`` using physical columns.

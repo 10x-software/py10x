@@ -30,6 +30,11 @@ class _WeekendCalendar:
             d -= timedelta(days = 1)
         return d
 
+    def advance_bizdays(self, d, n):
+        for _ in range(abs(n)):
+            d = self.next_bizday(d) if n > 0 else self.prev_bizday(d)
+        return d
+
 
 class TestRDate:
     """Unit tests for RDate class."""
@@ -241,6 +246,22 @@ class TestRDate:
         result      = RDate.apply_rule(start_date, cal, BIZDAY_ROLL_RULE.NO_ROLL, '3M,1Y')
         expected    = date(2024, 4, 15)  # 3M from Jan 15 = Apr 15, then 1Y = Apr 15 2024
         assert result == expected
+
+    def test_apply_rule_roll_last_only(self):
+        cal         = _WeekendCalendar()
+        preceding   = BIZDAY_ROLL_RULE.PRECEDING
+        wti_expiry  = '-1M,24C,0B,-3B'      ## 3 bizdays prior to the 25th of the prior month, or to the last bizday preceding it if it isn't one
+        z25         = date(2025, 12, 1)     ## -1M: 11/1/25, a Saturday
+        assert RDate.apply_rule(z25, cal, preceding, wti_expiry)                        == date(2025, 11, 19)  ## 11/1 rolled back to 10/31: 24C gives 11/24
+        assert RDate.apply_rule(z25, cal, preceding, wti_expiry, roll_last_only = True) == date(2025, 11, 20)  ## 11/25 - 3B
+
+        x26 = date(2026, 11, 1)             ## 10/25/26 is a Sunday
+        assert RDate.apply_rule(x26, cal, preceding, wti_expiry,    roll_last_only = True) == date(2026, 10, 20)  ## the '0B' still rolls: 10/23 - 3B
+        assert RDate.apply_rule(x26, cal, preceding, '-1M,24C,-3B', roll_last_only = True) == date(2026, 10, 21)  ## without it, 10/23 is the 1st of the 3B
+
+        x25 = date(2025, 11, 1)             ## -1M,24C: 10/25/25, a Saturday
+        assert RDate.apply_rule(x25, cal, preceding,                '-1M,24C', roll_last_only = True) == date(2025, 10, 24)  ## the result is rolled
+        assert RDate.apply_rule(x25, cal, BIZDAY_ROLL_RULE.NO_ROLL, '-1M,24C', roll_last_only = True) == date(2025, 10, 25)
 
     def test_conversion_freq_multiplier(self):
         """Test conversion_freq_multiplier method."""

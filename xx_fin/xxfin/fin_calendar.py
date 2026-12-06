@@ -19,6 +19,8 @@ class KNOWN_CALENDARS(NamedConstant, data_type = Callable):
     AU      = ql.Australia
     NZ      = ql.NewZealand
     CA      = ql.Canada
+    NYSE    = lambda: ql.UnitedStates(ql.UnitedStates.NYSE)     ## not a bbg code: the NYSE holidays, a base for US exchanges and price reporters
+                                                                ## (CME energy, Platts US, Argus US: unlike US, open on Columbus and Veterans Day)
 
 class FinCalendar(Calendar):
     ql_calendar_name: KNOWN_CALENDARS = T()
@@ -37,9 +39,26 @@ class FinCalendar(Calendar):
         return KNOWN_CALENDARS.from_str(self.name)
 
     def ql_calendar_get(self):
-        return self.ql_calendar_name.value()
+        cal = self.ql_calendar_name.value()
+        if not self.adjusted_for:
+            return cal
+
+        ## adjusted (e.g. FinCalendar(name = 'NYSE', adjusted_for = 'NYMEX')): a copy with the adjusted holidays, as QuantLib's addHoliday()
+        ## and removeHoliday() would change every instance of the calendar, the unadjusted one's too
+        res = ql.BespokeCalendar(f'{self.name}|{self.adjusted_for}')
+        for weekday in (ql.Monday, ql.Tuesday, ql.Wednesday, ql.Thursday, ql.Friday, ql.Saturday, ql.Sunday):
+            if cal.isWeekend(weekday):
+                res.addWeekend(weekday)
+        for d in self.non_working_days:
+            qd = ql.Date.from_date(d)
+            if not res.isWeekend(qd.weekday()):
+                res.addHoliday(qd)
+        return res
 
     def non_working_days_get(self):
+        if self.adjusted_for:   ## the unadjusted calendar's days, with its CalendarAdjustment's days added and removed (Calendar's)
+            return super().non_working_days_get()
+
         try:
             cal = self.ql_calendar
         except Exception:
