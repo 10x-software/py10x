@@ -5,6 +5,17 @@ All notable changes to `py10x-fin-base` and `py10x-fin-base-cxx` are documented 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **Adjusted `FinCalendar`s**: `FinCalendar(name = ..., adjusted_for = ...)` is the calendar with its `CalendarAdjustment`'s days added and removed, in `ql_calendar` too (a QuantLib copy, as QuantLib's `addHoliday()` would change every instance of the calendar, the unadjusted one's too). `adjusted_for` was ignored.
+- **`KNOWN_CALENDARS.NYSE`**: QuantLib's NYSE calendar, a base for US exchanges and price reporters. CME energy, Platts US and Argus US are open on Columbus and Veterans Day, unlike `US` (the SOFR calendar).
+- **AONIA and NZIONA** rate conventions (dev data): plugs for pricing, to be verified. ACT/365F, annual, Modified Following, a 2-day payment lag; spot T+1 for AONIA (AFMA), T+2 for NZIONA.
+
+### Fixed
+- **SONIA conventions** (dev data): a T+0 spot and no payment lag, as GBP SONIA OIS trade; both were 2 business days.
+- **€STR and SARON conventions** (dev data): ACT/360 on both legs (was ACT/365F) and a T+2 spot (was T+1).
+
 ## [0.2.1]
 
 ### Fixed

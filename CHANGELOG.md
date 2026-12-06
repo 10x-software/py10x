@@ -11,8 +11,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Threads in one graph** (py10x-kernel + core): a processor can be shared between threads. Create it with `share`, e.g. `GRAPH_ON(share = 'prices')` (every execution-control function that creates a processor takes it), or share the current one with `BTP.current().share(name)`; another thread enters it with `with BTP.get_shared('prices'):`. Threads in a shared graph take turns: each read or write locks the graph, and a getter keeps the lock while it runs, so a value is computed once. Only the processor's creator and the threads that got it with `get_shared()` may enter it; any other thread raises `ValueError`. Sharing a processor again under its name does nothing; a name held by another processor raises `BtpSharingError`, a `ValueError` (in `core_10x.exec_control`). `BTP.unshare(name)` frees the name; threads that already got the processor keep using it. See [GETTING_STARTED.md](GETTING_STARTED.md#scopes-in-threads-generators-and-async-code).
-
-### Added
 - **`RDate.apply_rule(..., roll_last_only = True)`** (`xxcommon`): rolls only the `*B` steps (so a `'0B'` still rolls to a bizday) and the result, not every step, so a rule can follow a contract's wording, e.g. WTI's expiry, 3 business days prior to the 25th of the prior month or to the last business day preceding it, as `'-1M,24C,0B,-3B'` from the 1st of the contract month, rolled `PRECEDING`: rolling each step would roll a non-business 1st of the prior month back into the month before and so move the 25th.
 
 ### Fixed
@@ -46,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A `bool` ID trait** (breaking for such data) is written into the ID as `1` for `True` and `0` for `False`; it was the reverse. Stored objects with a `bool` ID trait get new IDs.
 - **Trait names** (breaking): a trait with the name of an inherited attribute that is not a trait, e.g. `history`, `save` or `xid`, raises `TypeError` when the class is defined; the trait silently replaced the attribute. So does a plain attribute or method that replaces an inherited trait, which was silently ignored.
 - **Each thread has its own default cache** (breaking; py10x-kernel): the default cache was one for the process, used by every thread with no lock. A new thread now starts with a default cache of its own, freed when the thread ends. An object made off graph in one thread and used in another raises `origin cache is not reachable`; to work on the same objects from several threads, share a processor (see Added).
+- **Store reads** (infra, `IbisStore`): a collection's ibis table is looked up once and cached with its column map, not on every `find` and each of its filter terms: each lookup was a catalog query (6,170 of them, 21 s of a 153 s profiled run of xx-fin-domain's P&L explain). It is forgotten with the column map (create, drop, rollback) and after an ADD COLUMN.
 - **`SelectableTraitableClass.selected_class()`** is cached: the selection is looked up once per class and process. To switch it within the same process, call `SelectableTraitableClass.selected_class.clear()`, which clears every class.
 
 ## [0.4.1] - 2026-11-18
