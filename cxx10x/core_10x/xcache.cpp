@@ -10,14 +10,19 @@
 #include <vector>
 
 #include "btraitable.h"
+#include "thread_context.h"
 
-XCache* XCache::s_default = new XCache();
 std::uint64_t XCache::s_next_generation = 0;
 
 XCache::XCache(XCache* parent)
     : m_parent(parent)
+    , m_root(parent ? parent->m_root : this)
     , m_generation(++s_next_generation)
 {}
+
+XCache* XCache::default_cache() {
+    return ThreadContext::default_cache();
+}
 
 XCache *XCache::find_origin_cache(const TID &tid) {
     auto parent = this;
@@ -51,7 +56,7 @@ py::set XCache::object_ids_by_class(const BTraitableClass* cls) const {
 
 ObjectCache * XCache::find_or_create_object_cache(BTraitable *obj) {
     if (!is_descendent_of_origin(obj))
-        throw obj->runtime_error("not usable - origin cache is not reachable");
+        throw obj->runtime_error("not usable - origin cache is not reachable (made in another thread? share() its processor there, get_shared() it here)");
 
     obj->lazy_load_if_needed();
 

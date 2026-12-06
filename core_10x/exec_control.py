@@ -1,4 +1,5 @@
 from py10x_kernel import BProcessContext
+from py10x_kernel import BtpSharingError
 from py10x_kernel import BTraitableProcessor as BTP  # noqa: N817
 from py10x_kernel import UpwardDepsOff as _UpwardDepsOff
 
@@ -11,23 +12,30 @@ from core_10x.traitable_id import ID
 #  that is not a trait, as `_ignore_unknown_traits = True` does, to deal with external sources or old data.
 
 
+def _shared_if_asked(proc: BTP, share: str) -> BTP:
+    if share:
+        proc.share(share)
+
+    return proc
+
+
 class ExecControl:
     #-- a class, so the whole family has one class id: PackageRefactoring tracks classes, not free functions
     @staticmethod
-    def change_mode(debug: bool = -1, convert_values: bool = -1):
-        return BTP.create(-1, convert_values, debug, True, False)
+    def change_mode(debug: bool = -1, convert_values: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(-1, convert_values, debug, True, False), share)
 
     @staticmethod
-    def default_cache(debug: bool = -1, convert_values: bool = -1):
-        return BTP.create(0, convert_values, debug, False, True)
+    def default_cache(debug: bool = -1, convert_values: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(0, convert_values, debug, False, True), share)
 
     @staticmethod
-    def graph_on(debug: bool = -1, convert_values: bool = -1):
-        return BTP.create(1, convert_values, debug, False, False)
+    def graph_on(debug: bool = -1, convert_values: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(1, convert_values, debug, False, False), share)
 
     @staticmethod
-    def graph_off(debug: bool = -1, convert_values: bool = -1):
-        return BTP.create(0, convert_values, debug, False, False)
+    def graph_off(debug: bool = -1, convert_values: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(0, convert_values, debug, False, False), share)
 
     @staticmethod
     def upward_deps_off():
@@ -37,24 +45,24 @@ class ExecControl:
         return _UpwardDepsOff()
 
     @staticmethod
-    def debug_on(convert_values: bool = -1):
-        return BTP.create(-1, convert_values, 1, True, False)
+    def debug_on(convert_values: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(-1, convert_values, 1, True, False), share)
 
     @staticmethod
-    def debug_off(convert_values: bool = -1):
-        return BTP.create(-1, convert_values, 0, True, False)
+    def debug_off(convert_values: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(-1, convert_values, 0, True, False), share)
 
     @staticmethod
-    def convert_values_on(debug: bool = -1):
-        return BTP.create(-1, 1, debug, True, False)
+    def convert_values_on(debug: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(-1, 1, debug, True, False), share)
 
     @staticmethod
-    def convert_values_off(debug: bool = -1):
-        return BTP.create(-1, 0, debug, True, False)
+    def convert_values_off(debug: bool = -1, share: str = None):
+        return _shared_if_asked(BTP.create(-1, 0, debug, True, False), share)
 
     @staticmethod
-    def interactive():
-        return BTP.create_interactive()
+    def interactive(share: str = None):
+        return _shared_if_asked(BTP.create_interactive(), share)
 
 
 CHANGE_MODE         = ExecControl.change_mode

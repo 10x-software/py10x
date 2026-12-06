@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Threads in one graph** (py10x-kernel + core): a processor can be shared between threads. Create it with `share`, e.g. `GRAPH_ON(share = 'prices')` (every execution-control function that creates a processor takes it), or share the current one with `BTP.current().share(name)`; another thread enters it with `with BTP.get_shared('prices'):`. Threads in a shared graph take turns: each read or write locks the graph, and a getter keeps the lock while it runs, so a value is computed once. Only the processor's creator and the threads that got it with `get_shared()` may enter it; any other thread raises `ValueError`. Sharing a processor again under its name does nothing; a name held by another processor raises `BtpSharingError`, a `ValueError` (in `core_10x.exec_control`). `BTP.unshare(name)` frees the name; threads that already got the processor keep using it. See [GETTING_STARTED.md](GETTING_STARTED.md#scopes-in-threads-generators-and-async-code).
+
 ### Fixed
 - **Collection editor app** (ui): setting the store URI or the class raised a `TypeError`. Its two setters passed the trait object to `raw_set_value()`, which takes a trait name; they now call `raw_set_trait_value()` and return its `RC`.
 - **Collection editor app's class picker** (ui): clicking a package closed the picker with the package in the class field. Such a click no longer selects (on Rio it still opens the package), via the new `Ui.choice(leaves_only = True)`. On Rio, picking a class also crashed the session's UI update: the class field was handed the class, not its name.
@@ -37,6 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unknown trait names** (breaking; py10x-kernel + core): every method that takes trait values as keywords raises `TypeError` on a name that is not a trait: the constructor, `new_or_replace`, `new_or_update`, `existing_instance` and `set_values`, and so does converting a dict to a traitable. They skipped it, so a misspelled name went unnoticed. `morph` and `id_trait_values` also raise on a name that is not an ID trait. All of them take `_ignore_unknown_traits=True` to skip such names.
 - **A `bool` ID trait** (breaking for such data) is written into the ID as `1` for `True` and `0` for `False`; it was the reverse. Stored objects with a `bool` ID trait get new IDs.
 - **Trait names** (breaking): a trait with the name of an inherited attribute that is not a trait, e.g. `history`, `save` or `xid`, raises `TypeError` when the class is defined; the trait silently replaced the attribute. So does a plain attribute or method that replaces an inherited trait, which was silently ignored.
+- **Each thread has its own default cache** (breaking; py10x-kernel): the default cache was one for the process, used by every thread with no lock. A new thread now starts with a default cache of its own, freed when the thread ends. An object made off graph in one thread and used in another raises `origin cache is not reachable`; to work on the same objects from several threads, share a processor (see Added).
+- **`SelectableTraitableClass.selected_class()`** is cached: the selection is looked up once per class and process. To switch it within the same process, call `SelectableTraitableClass.selected_class.clear()`, which clears every class.
 
 ## [0.4.1] - 2026-11-18
 

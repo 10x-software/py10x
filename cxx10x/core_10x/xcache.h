@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstdint>
+#include <mutex>
 #include <new>
 #include <ranges>
 
@@ -190,10 +191,11 @@ protected:
     using Data      = std::unordered_map<TID, ObjectCache*>;
     using TmpData   = std::unordered_map<const TID*, ObjectCache*>;
 
-    static XCache*          s_default;
     static std::uint64_t    s_next_generation;
 
     XCache*         m_parent = nullptr;
+    XCache*         m_root;                         //-- the top of its tree: itself if it has no parent
+    std::recursive_mutex*   m_mutex = nullptr;      //-- the root's only: one for the whole tree, set by share() (docs/threads)
     const std::uint64_t m_generation;
     IDsByClass      m_ids_by_class;
     Data            m_data;
@@ -272,11 +274,17 @@ public:
     }
 
     static void clear() {
-        s_default->~XCache();
-        new (s_default) XCache();
+        const auto cache = default_cache();
+        const auto mutex = cache->m_mutex;      //-- a shared tree stays shared
+        cache->~XCache();
+        new (cache) XCache();
+        cache->m_mutex = mutex;
     }
 
-    static XCache* default_cache()      { return s_default; }
+    static XCache*  default_cache();        //-- one per thread, kept in ThreadContext
+
+    [[nodiscard]] std::recursive_mutex* mutex() const   { return m_root->m_mutex; }
+    void share()                                        { if (!m_root->m_mutex) m_root->m_mutex = new std::recursive_mutex(); }    //-- never freed: after unshare() a thread may still be inside
 
     XCache(const XCache&) = delete;     //-- owns its ObjectCaches; pybind would otherwise instantiate a copy for XCache*
     XCache& operator=(const XCache&) = delete;

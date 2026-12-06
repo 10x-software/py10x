@@ -28,10 +28,15 @@ private:
     std::thread::id             m_tid;
     TraitableProcessorStack     m_traitable_proc_stack;
     CacheStack                  m_cache_stack;
+    XCache*                     m_default_cache = nullptr;      //-- this thread's own, created on first use
+    BTraitableProcessor*        m_default_proc  = nullptr;      //-- this thread's own, created on first use
     unsigned                    m_flags = 0;
     std::unordered_set<TID>     m_serialization_memo;
     std::vector<Holding>        m_holding;          //-- who is being serialized or loaded right now, and which trait of it
     std::unordered_set<TID>     m_embedded_met;     //-- the embedded objects met in the current pass
+
+    static PY10X_API void free_at_thread_end();     //-- not for the main thread
+    static void end_of_thread();
 
 public:
 
@@ -106,11 +111,20 @@ public:
 
     static bool met_before(const TID& tid)          { return !current_context().m_embedded_met.insert(tid.copy_valid()).second; }
 
+    static XCache* default_cache() {
+        auto &context = current_context();
+        if (!context.m_default_cache) {
+            context.m_default_cache = new XCache();
+            free_at_thread_end();
+        }
+        return context.m_default_cache;
+    }
+
     static XCache* current_cache() {
         auto &context = current_context();
         auto cache = context.m_cache_stack.top();
         if(!cache) {
-            cache = XCache::default_cache();
+            cache = default_cache();
             context.m_cache_stack.push(cache);
         }
 
@@ -141,7 +155,9 @@ public:
         auto &context = current_context();
         auto proc = context.m_traitable_proc_stack.top();
         if(!proc) {
-            proc = BTraitableProcessor::create_default();
+            if (!context.m_default_proc)
+                context.m_default_proc = BTraitableProcessor::create_default();
+            proc = context.m_default_proc;
             context.m_traitable_proc_stack.push(proc);
         }
 
