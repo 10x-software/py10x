@@ -1658,7 +1658,48 @@ Inside a Scenario only a `ScenarioResult` may be saved. `save()` of any other ob
 
 ### Scopes in Threads, Generators and Async Code
 
-Execution-control blocks (`GRAPH_ON`, `GRAPH_OFF`, `DEBUG_ON`, `CONVERT_VALUES_ON`, `INTERACTIVE`, …) and `Scenario` are scopes on a stack that belongs to the current **thread**. A new thread starts with the default processor, without the scopes of the thread that started it.
+Execution-control blocks (`GRAPH_ON`, `GRAPH_OFF`, `DEBUG_ON`, `CONVERT_VALUES_ON`, `INTERACTIVE`, …) and `Scenario` are scopes on a stack that belongs to the current **thread**. A new thread starts with a default processor and a default cache of its own, without the scopes of the thread that started it. An object made in another thread can't be used there: it raises `origin cache is not reachable`.
+
+To work in one graph from several threads, create its processor with `share` and enter it in the other threads with `BTP.get_shared()`:
+
+```python
+import threading
+
+from core_10x.exec_control import BTP, GRAPH_ON
+from core_10x.trait_definition import RT, T
+from core_10x.traitable import Traitable
+
+class Position(Traitable):
+    ticker: str     = RT(T.ID)
+    qty: int        = RT(100)
+    value: float    = RT()
+
+    def value_get(self) -> float:
+        return self.qty * 2.5
+
+with GRAPH_ON(share = 'positions'):
+    ibm = Position(ticker = 'IBM')
+    assert ibm.value == 250.0
+
+seen = []
+
+def worker():
+    with BTP.get_shared('positions'):
+        seen.append(ibm.value)      # computed in the main thread: read from the shared graph
+
+thread = threading.Thread(target = worker)
+thread.start()
+thread.join()
+assert seen == [250.0]
+
+BTP.unshare('positions')        # frees the name: a thread that already got the processor keeps it
+```
+
+- Every execution-control function that creates a processor takes `share`; `BTP.current().share(name)` shares the current one. Sharing a processor again under its name does nothing; a name held by another processor raises `BtpSharingError`, a `ValueError`.
+- `BTP.unshare(name)` frees the name: threads that already got the processor keep using it, and a new `get_shared(name)` raises `KeyError`.
+- Only the thread that created a processor and the threads that got it with `get_shared()` may enter it; any other thread raises `ValueError`.
+- Threads in a shared graph take turns: each read or write locks the graph, and a getter keeps the lock while it runs, so a value is computed once.
+- A thread's default cache is freed when the thread ends.
 
 **Don't `yield` or `await` inside a scope block.** While a generator or coroutine is suspended, its scope stays on the thread's stack, so whatever runs next on the thread runs inside it: the generator's caller, or another asyncio task. Blocks can then also exit out of order:
 

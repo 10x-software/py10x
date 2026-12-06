@@ -381,6 +381,8 @@ PYBIND11_MODULE(py10x_kernel, m)
             .def_static("calc_and_aggregate_with_args",     &BTraitable::calc_and_aggregate_with_args)
             ;
 
+    py::register_exception<BtpSharingError>(m, "BtpSharingError", PyExc_ValueError);
+
     py::class_<BTraitableProcessor>(m, "BTraitableProcessor")
             .def_readonly_static("PLAIN",       &BTraitableProcessor::PLAIN)
             .def_readonly_static("DEBUG",       &BTraitableProcessor::DEBUG)
@@ -407,6 +409,9 @@ PYBIND11_MODULE(py10x_kernel, m)
             .def("share_object",                &BTraitableProcessor::share_object)
             .def("export_nodes",                &BTraitableProcessor::export_nodes)
             .def("find_dependencies",           &BTraitableProcessor::find_dependencies)
+            .def("share",                       &BTraitableProcessor::share, "name"_a)
+            .def_static("get_shared",           &BTraitableProcessor::get_shared, "name"_a)
+            .def_static("unshare",              &BTraitableProcessor::unshare, "name"_a)
             .def("__repr__", [](const BTraitableProcessor& obj) {
                 std::ostringstream oss;
                 oss << "<BTraitableProcessor object at 0x" << std::hex << reinterpret_cast<uintptr_t>(&obj) << ">";

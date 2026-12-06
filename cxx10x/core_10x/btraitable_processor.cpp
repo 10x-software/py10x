@@ -4,6 +4,7 @@
 
 #include "btraitable_processor.h"
 
+#include <algorithm>
 #include <filesystem>
 
 #include "bnode.h"
@@ -16,6 +17,9 @@
 
 unsigned BTraitableProcessor::s_default_type = PLAIN;   // = OffGraphNoConvertNoDebug;
 
+std::mutex                                      BTraitableProcessor::s_shared_mutex;
+std::unordered_map<std::string, py::object>*    BTraitableProcessor::s_shared = new std::unordered_map<std::string, py::object>();
+
 BTraitableProcessor::~BTraitableProcessor() {
     if (m_own_cache)
         delete m_cache;
@@ -24,12 +28,134 @@ BTraitableProcessor::~BTraitableProcessor() {
 BTraitableProcessor* BTraitableProcessor::create_default() {
     const auto proc = create_raw(s_default_type);
     proc->use_cache(XCache::default_cache());
+    proc->m_default_cache = proc->cache();     //-- fixed here: a processor used by another thread keeps its creator's
     return proc;
 }
 
+//---- Sharing between threads (docs/threads)
+
+std::recursive_mutex* BTraitableProcessor::mutex() const {
+    return m_cache->mutex();
+}
+
+void BTraitableProcessor::share(const std::string& name) {
+    std::lock_guard lock(s_shared_mutex);
+    if (const auto it = s_shared->find(name); it != s_shared->end()) {
+        if (&it->second.cast<BTraitableProcessor&>() == this)
+            return;
+
+        throw BtpSharingError(std::format("Another processor is already shared as '{}'", name));
+    }
+
+    m_cache->share();
+    //-- the existing Python owner (e.g. GRAPH_ON's), if any: the registry keeps it alive
+    (*s_shared)[name] = py::cast(this, py::return_value_policy::reference);
+}
+
+py::object BTraitableProcessor::get_shared(const std::string& name) {
+    std::lock_guard lock(s_shared_mutex);
+    const auto it = s_shared->find(name);
+    if (it == s_shared->end())
+        throw py::key_error(py::str("No processor is shared as '{}'").format(name));
+
+    auto& threads = it->second.cast<BTraitableProcessor&>().m_threads;
+    if (const auto tid = std::this_thread::get_id(); std::ranges::find(threads, tid) == threads.end())
+        threads.push_back(tid);
+
+    return it->second;
+}
+
+void BTraitableProcessor::unshare(const std::string& name) {
+    py::object proc;    //-- dropped after the registry's lock: freeing a processor may run Python code, and so switch threads
+    {
+        std::lock_guard lock(s_shared_mutex);
+        const auto it = s_shared->find(name);
+        if (it == s_shared->end())
+            throw py::key_error(py::str("No processor is shared as '{}'").format(name));
+
+        proc = std::move(it->second);
+        s_shared->erase(it);
+    }
+}
+
+void BTraitableProcessor::forget_thread() {
+    std::lock_guard lock(s_shared_mutex);
+    const auto tid = std::this_thread::get_id();
+    for (const auto& shared : *s_shared | std::views::values)
+        std::erase(shared.cast<BTraitableProcessor&>().m_threads, tid);
+}
+
+void BTraitableProcessor::check_thread() const {
+    std::lock_guard lock(s_shared_mutex);
+    if (std::ranges::find(m_threads, std::this_thread::get_id()) == m_threads.end())
+        throw py::value_error("This processor belongs to another thread: share() it there, get_shared() it here");
+}
+
+//---- The methods reading or writing the cache: its mutex, then their do_ version
+
+py::object BTraitableProcessor::set_trait_value(BTraitable *obj, const BTrait *trait, const py::object& value) {
+    ProcLock lock(mutex());
+    return do_set_trait_value(obj, trait, value);
+}
+
+py::object BTraitableProcessor::set_trait_value(BTraitable *obj, BTrait *trait, const py::object& value, const py::args& args) {
+    ProcLock lock(mutex());
+    return do_set_trait_value(obj, trait, value, args);
+}
+
+void BTraitableProcessor::invalidate_trait_value(BTraitable* obj, const BTrait* trait) const {
+    ProcLock lock(mutex());
+    do_invalidate_trait_value(obj, trait);
+}
+
+void BTraitableProcessor::invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const {
+    ProcLock lock(mutex());
+    do_invalidate_trait_value(obj, trait, args);
+}
+
+py::object BTraitableProcessor::get_trait_value(BTraitable* obj, const BTrait* trait) {
+    ProcLock lock(mutex());
+    return do_get_trait_value(obj, trait);
+}
+
+py::object BTraitableProcessor::get_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) {
+    ProcLock lock(mutex());
+    return do_get_trait_value(obj, trait, args);
+}
+
+py::object BTraitableProcessor::get_choices(BTraitable* obj, BTrait* trait) {
+    ProcLock lock(mutex());
+    return do_get_choices(obj, trait);
+}
+
+py::object BTraitableProcessor::get_style_sheet(BTraitable* obj, const BTrait* trait) {
+    ProcLock lock(mutex());
+    return do_get_style_sheet(obj, trait);
+}
+
+py::object BTraitableProcessor::adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const {
+    ProcLock lock(mutex());
+    return do_adjust_set_value(obj, trait, value);
+}
+
+py::object BTraitableProcessor::raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const {
+    ProcLock lock(mutex());
+    return do_raw_set_trait_value(obj, trait, value);
+}
+
+py::object BTraitableProcessor::raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const {
+    ProcLock lock(mutex());
+    return do_raw_set_trait_value(obj, trait, value, args);
+}
+
+py::dict BTraitableProcessor::find_dependencies(BTraitable* obj, const BTrait* trait, const py::dict& inputs_spec) const {
+    ProcLock lock(mutex());
+    return do_find_dependencies(obj, trait, inputs_spec);
+}
 
 bool BTraitableProcessor::accept_existing(BTraitable *obj) const {
     // returns true if the object existed in cache or storage
+    ProcLock lock(mutex());
     const auto id_value = obj->tid().is_valid() ? obj->id_value() : obj->endogenous_id();
     const auto cls = obj->my_class();
     const auto tid = TID(cls, PyLinkage::traitable_id(id_value, obj->tid().coll_name()));
@@ -58,6 +184,7 @@ py::object BTraitableProcessor::share_object(BTraitable* obj, const bool accept_
     if (accept_existing && replace_existing)
         throw py::value_error("Cannot use both accept_existing and replace_existing");
 
+    ProcLock lock(mutex());
     if (obj->tid().is_valid())
         return PyLinkage::RC_TRUE();
 
@@ -112,10 +239,12 @@ py::object BTraitableProcessor::share_object(BTraitable* obj, const bool accept_
 }
 
 void BTraitableProcessor::export_nodes() const {
+    ProcLock lock(mutex());
     m_cache->export_nodes();
 }
 
 void BTraitableProcessor::begin_using() {
+    check_thread();
     if (const auto cache = own_cache())
         ThreadContext::cache_push(cache);
 
@@ -132,21 +261,25 @@ void BTraitableProcessor::end_using() const {
 }
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait) const {
+    ProcLock lock(mutex());
     const auto node = cache()->find_node(obj->tid(), trait);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
+    ProcLock lock(mutex());
     const auto node = cache()->find_node(obj->tid(), trait, args);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait) const {
+    ProcLock lock(mutex());
     const auto node = cache()->find_node(obj->tid(), trait);
     return node != nullptr && node->is_set();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
+    ProcLock lock(mutex());
     const auto node = cache()->find_node(obj->tid(), trait, args);
     return node != nullptr && node->is_set();
 }
@@ -180,7 +313,7 @@ bool BTraitableProcessor::is_read_only_here(const BTraitable *obj, const BTrait 
     return trait->flags_on(BTraitFlags::READ_ONLY) && obj->origin_cache_is(cache());
 }
 
-py::object BTraitableProcessor::set_trait_value(BTraitable *obj, const BTrait *trait, const py::object& value) {
+py::object BTraitableProcessor::do_set_trait_value(BTraitable *obj, const BTrait *trait, const py::object& value) {
     if (trait->flags_on(BTraitFlags::ID) && obj->tid().is_valid() && obj->is_set(trait)) {
         const auto trait_value=get_trait_value(obj, trait);
         const auto trait_type = trait->flags_on(BTraitFlags::FAUX) ? "ID_LIKE" : "ID";
@@ -194,7 +327,7 @@ py::object BTraitableProcessor::set_trait_value(BTraitable *obj, const BTrait *t
     return raw_set_trait_value(obj, trait, converted_value);
 }
 
-py::object BTraitableProcessor::set_trait_value(BTraitable *obj, BTrait *trait, const py::object& value, const py::args& args) {
+py::object BTraitableProcessor::do_set_trait_value(BTraitable *obj, BTrait *trait, const py::object& value, const py::args& args) {
     const auto converted_value = adjust_set_value(obj, trait, value);
     if (!trait->f_set.is_none()) {    // custom setter is defined
         const auto guard = upward_deps_off();
@@ -204,48 +337,48 @@ py::object BTraitableProcessor::set_trait_value(BTraitable *obj, BTrait *trait, 
     return raw_set_trait_value(obj, trait, converted_value, args);
 }
 
-py::dict BTraitableProcessor::find_dependencies(BTraitable* obj, const BTrait* trait, const py::dict& inputs_spec) const {
+py::dict BTraitableProcessor::do_find_dependencies(BTraitable* obj, const BTrait* trait, const py::dict& inputs_spec) const {
     return {};
 }
 
 class OffGraphNoConvertNoDebug : public BTraitableProcessor {
-public:
-    void invalidate_trait_value(BTraitable* obj, const BTrait* trait) const final {
+protected:
+    void do_invalidate_trait_value(BTraitable* obj, const BTrait* trait) const final {
         trait->proc()->invalidate_value_off_graph(this, obj, trait);
     }
 
-    void invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const final {
+    void do_invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const final {
         trait->proc()->invalidate_value_off_graph(this, obj, trait, args);
     }
 
-    py::object get_trait_value(BTraitable* obj, const BTrait* trait) final {
+    py::object do_get_trait_value(BTraitable* obj, const BTrait* trait) final {
         return trait->proc()->get_value_off_graph(this, obj, trait);
     }
 
-    py::object get_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) final {
+    py::object do_get_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) final {
         return trait->proc()->get_value_off_graph(this, obj, trait, args);
     }
 
-    py::object get_choices(BTraitable* obj, BTrait* trait) final {
+    py::object do_get_choices(BTraitable* obj, BTrait* trait) final {
         return trait->proc()->get_choices_off_graph(this, obj, trait);
     }
 
-    py::object get_style_sheet(BTraitable* obj, const BTrait* trait) final {
+    py::object do_get_style_sheet(BTraitable* obj, const BTrait* trait) final {
         return trait->proc()->get_style_sheet_off_graph(this, obj, trait);
     }
 
-    py::object adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const override {
+    py::object do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const override {
         return value;
     }
 
-    py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+    py::object do_raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
         if (is_read_only_here(obj, trait))
             return read_only_rc(obj, trait);
 
         return trait->proc()->raw_set_value_off_graph(this, obj, trait, value);
     }
 
-    py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const final {
+    py::object do_raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const final {
         if (is_read_only_here(obj, trait))
             return read_only_rc(obj, trait);
 
@@ -255,8 +388,8 @@ public:
 };
 
 class OffGraphNoConvertDebug : public OffGraphNoConvertNoDebug {
-public:
-    py::object adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+protected:
+    py::object do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
         if (value.is_none() || value.is(PyLinkage::XNone()))
             return value;
 
@@ -266,8 +399,8 @@ public:
 };
 
 class OffGraphConvertNoDebug : public OffGraphNoConvertNoDebug {
-public:
-    py::object adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+protected:
+    py::object do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
         if (value.is_none() || value.is(PyLinkage::XNone()))
             return value;
 
@@ -276,8 +409,8 @@ public:
 };
 
 class OffGraphConvertDebug : public OffGraphNoConvertNoDebug {
-public:
-    py::object adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+protected:
+    py::object do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
         if (value.is_none() || value.is(PyLinkage::XNone()))
             return value;
         auto converted_value = obj->from_any(trait, value);
@@ -287,58 +420,58 @@ public:
 };
 
 class OnGraphNoConvertNoDebug : public BTraitableProcessor {
-public:
-    void invalidate_trait_value(BTraitable* obj, const BTrait* trait) const final {
+protected:
+    void do_invalidate_trait_value(BTraitable* obj, const BTrait* trait) const final {
         trait->proc()->invalidate_value_on_graph(this, obj, trait);
     }
 
-    void invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const final {
+    void do_invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const final {
         trait->proc()->invalidate_value_on_graph(this, obj, trait, args);
     }
 
-    py::object get_trait_value(BTraitable* obj, const BTrait* trait) final {
+    py::object do_get_trait_value(BTraitable* obj, const BTrait* trait) final {
         return trait->proc()->get_value_on_graph(this, obj, trait);
     }
 
-    py::object get_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) final {
+    py::object do_get_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) final {
         return trait->proc()->get_value_on_graph(this, obj, trait, args);
     }
 
-    py::object get_choices(BTraitable* obj, BTrait* trait) final {
+    py::object do_get_choices(BTraitable* obj, BTrait* trait) final {
         return trait->proc()->get_choices_on_graph(this, obj, trait);
     }
 
-    py::object get_style_sheet(BTraitable* obj, const BTrait* trait) final {
+    py::object do_get_style_sheet(BTraitable* obj, const BTrait* trait) final {
         return trait->proc()->get_style_sheet_on_graph(this, obj, trait);
     }
 
-    py::object adjust_set_value(BTraitable *obj, const BTrait* trait, const py::object& value) const override {
+    py::object do_adjust_set_value(BTraitable *obj, const BTrait* trait, const py::object& value) const override {
         return value;
     }
 
-    py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const override {
+    py::object do_raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const override {
         if (is_read_only_here(obj, trait))
             return read_only_rc(obj, trait);
 
         return trait->proc()->raw_set_value_on_graph(this, obj, trait, value);
     }
 
-    py::object raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const override {
+    py::object do_raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const override {
         if (is_read_only_here(obj, trait))
             return read_only_rc(obj, trait);
 
         return trait->proc()->raw_set_value_on_graph(this, obj, trait, value, args);
     }
 
-    py::dict find_dependencies(BTraitable* obj, const BTrait* trait, const py::dict& inputs_spec) const final {
+    py::dict do_find_dependencies(BTraitable* obj, const BTrait* trait, const py::dict& inputs_spec) const final {
         return cache()->find_dependencies(obj, trait, inputs_spec);
     }
 
 };
 
 class OnGraphNoConvertDebug : public OnGraphNoConvertNoDebug {
-public:
-    py::object adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+protected:
+    py::object do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
         if (value.is_none() || value.is(PyLinkage::XNone()))
             return value;
 
@@ -348,8 +481,8 @@ public:
 };
 
 class OnGraphConvertNoDebug : public OnGraphNoConvertNoDebug {
-public:
-    py::object adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+protected:
+    py::object do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
         if (value.is_none() || value.is(PyLinkage::XNone()) || py::isinstance(value, trait->m_datatype))
             return value;
 
@@ -359,8 +492,8 @@ public:
 };
 
 class OnGraphConvertDebug : public OnGraphNoConvertNoDebug {
-public:
-    py::object adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
+protected:
+    py::object do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const final {
         if (value.is_none() || value.is(PyLinkage::XNone()) || py::isinstance(value, trait->m_datatype))
             return value;
 
@@ -488,6 +621,7 @@ BTraitableProcessorSetValueTracker::BTraitableProcessorSetValueTracker()
 }
 
 void BTraitableProcessorSetValueTracker::begin_using() {
+    check_thread();     //-- overrides begin_using() without calling it
     ThreadContext::traitable_proc_push(this);
 }
 
@@ -525,13 +659,13 @@ void BTraitableProcessorSetValueTracker::track(BTraitable* obj) {
         m_objects_with_set_value_order.push_back(py::cast(obj, py::return_value_policy::reference));
 }
 
-py::object BTraitableProcessorSetValueTracker::set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) {
+py::object BTraitableProcessorSetValueTracker::do_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) {
     if (!trait->flags_on(BTraitFlags::ID))
         track(obj);
     return m_parent->set_trait_value(obj, trait, value);
 }
 
-py::object BTraitableProcessorSetValueTracker::set_trait_value(BTraitable* obj, BTrait* trait, const py::object& value, const py::args& args) {
+py::object BTraitableProcessorSetValueTracker::do_set_trait_value(BTraitable* obj, BTrait* trait, const py::object& value, const py::args& args) {
     if (!trait->flags_on(BTraitFlags::ID))
         track(obj);
     return m_parent->set_trait_value(obj, trait, value, args);
@@ -544,39 +678,39 @@ void BTraitableProcessorSetValueTracker::post_initialize(BTraitable* obj, bool n
     m_parent->post_initialize(obj, non_id_values_set);  //-- for nested trackers
 }
 
-void BTraitableProcessorSetValueTracker::invalidate_trait_value(BTraitable* obj, const BTrait* trait) const {
+void BTraitableProcessorSetValueTracker::do_invalidate_trait_value(BTraitable* obj, const BTrait* trait) const {
     m_parent->invalidate_trait_value(obj, trait);
 }
 
-void BTraitableProcessorSetValueTracker::invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const {
+void BTraitableProcessorSetValueTracker::do_invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const {
     m_parent->invalidate_trait_value(obj, trait, args);
 }
 
-py::object BTraitableProcessorSetValueTracker::get_trait_value(BTraitable* obj, const BTrait* trait) {
+py::object BTraitableProcessorSetValueTracker::do_get_trait_value(BTraitable* obj, const BTrait* trait) {
     return m_parent->get_trait_value(obj, trait);
 }
 
-py::object BTraitableProcessorSetValueTracker::get_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) {
+py::object BTraitableProcessorSetValueTracker::do_get_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) {
     return m_parent->get_trait_value(obj, trait, args);
 }
 
-py::object BTraitableProcessorSetValueTracker::get_choices(BTraitable* obj, BTrait* trait) {
+py::object BTraitableProcessorSetValueTracker::do_get_choices(BTraitable* obj, BTrait* trait) {
     return m_parent->get_choices(obj, trait);
 }
 
-py::object BTraitableProcessorSetValueTracker::get_style_sheet(BTraitable* obj, const BTrait* trait) {
+py::object BTraitableProcessorSetValueTracker::do_get_style_sheet(BTraitable* obj, const BTrait* trait) {
     return m_parent->get_style_sheet(obj, trait);
 }
 
-py::object BTraitableProcessorSetValueTracker::adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const {
+py::object BTraitableProcessorSetValueTracker::do_adjust_set_value(BTraitable* obj, const BTrait* trait, const py::object& value) const {
     return m_parent->adjust_set_value(obj, trait, value);
 }
 
-py::object BTraitableProcessorSetValueTracker::raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const {
+py::object BTraitableProcessorSetValueTracker::do_raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value) const {
     return m_parent->raw_set_trait_value(obj, trait, value);
 }
 
-py::object BTraitableProcessorSetValueTracker::raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const {
+py::object BTraitableProcessorSetValueTracker::do_raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const {
     return m_parent->raw_set_trait_value(obj, trait, value, args);
 }
 

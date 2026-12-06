@@ -30,21 +30,8 @@ Known follow-up work that is not scheduled yet. Each item is a short summary; th
   [#177](https://github.com/10x-software/py10x/issues/177). A scope block that spans a `yield` or `await` stays on the
   thread's stack while the frame is suspended, so the caller or another asyncio task runs inside it. Documented as a
   usage rule for now. Options: detect it in debug mode, or support it on Python 3.12+ with `sys.monitoring`.
-- **`XX_GRAPH_ON` applies to the importing thread only** — added 2026-11-16, [#178](https://github.com/10x-software/py10x/issues/178). `core_10x` enters
-  `GRAPH_ON()` on import, so other threads start off graph. For consistency every thread should start on graph. A
-  trial made the default processor type on-graph for all threads (`BTraitableProcessor::set_default_type`, bound to
-  Python) and was reverted:
-  - A private cache per thread made objects created in one thread unusable in another ("origin cache is not
-    reachable") and leaked each thread's cache on exit: nothing frees a thread's default processor.
-  - One shared graph cache lets two threads compute the same node: the GIL can switch inside the Python getter, and
-    the second thread clears the first one's recorded children and getter guard. A setter in another thread during
-    the computation can leave a stale value marked valid.
-
-  Proposed: a cache per thread over the shared default cache, with explicit `export_nodes()` to publish results to
-  the shared cache, plus a fix for objects crossing threads. Needs a node "being computed" state if the graph is ever
-  shared.
 - **Free-threaded Python** — added 2026-11-16, [#179](https://github.com/10x-software/py10x/issues/179). Not supported; likely a large change. The kernel relies
-  on the GIL: process-wide state (`XCache::default_cache()`, `BProcessContext::PC` flags, `s_default_type`, class
+  on the GIL: process-wide state (`BProcessContext::PC` flags, `s_default_type`, class
   registries), caches and graph nodes shared between threads, and Python-side globals (the store resource stack,
   `Scenario.s_instances`, `s_storage_helper_cached`, the instrumentation registry). The pybind11 module would also
   have to declare `py::mod_gil_not_used()`. Urgency is low: `requires-python` stops before 3.14, free-threaded builds
@@ -58,6 +45,10 @@ Known follow-up work that is not scheduled yet. Each item is a short summary; th
   [#181](https://github.com/10x-software/py10x/issues/181). Its isolated cache is per thread, but its as-of helpers are
   set on classes, so other threads read historical data and leave it in the shared cache. Proposed: a thread-local
   stack of active contexts, from which the storage-helper descriptor derives and caches the helpers.
+- **The resource stack is one per process** — added 2026-12-06, issue not filed yet. `ResourceType.resource_stack`
+  (`core_10x/resource.py`) is a plain `deque` shared by every thread, so a thread reads and saves in the store another
+  thread entered with `with store:`, and when two threads' blocks overlap, an exit can pop the other thread's entry. Found
+  while writing `core_10x/unit_tests/test_threads.py`.
 - **`verify()` is skipped for a new object on which nothing was set** — added 2026-11-26, issue not filed yet.
   `BTraitable::verify()` returns success while the object is still marked `LOAD_REQUIRED`, and `save()` verifies
   before it finds out that the object is not in the store. So a new object built from its ID traits alone is written

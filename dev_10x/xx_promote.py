@@ -394,11 +394,12 @@ class ResetRepoStep(Step):
             else:
                 GitHelpers.git(repo, 'branch', '-f', branch, remote)
         for glob in self.tag_globs:
-            local, remote = set(GitHelpers.list_tags(repo, glob)), GitHelpers.ls_remote_tags(repo, glob)
-            for t in sorted(local - remote):
+            local, remote = GitHelpers.tag_ids(repo, glob), GitHelpers.ls_remote_tag_ids(repo, glob)
+            for t in sorted(local.keys() - remote.keys()):
                 GitHelpers.git(repo, 'tag', '-d', t)
-            for t in sorted(remote - local):
-                GitHelpers.git(repo, 'fetch', '-q', 'origin', 'tag', t)
+            #-- also a name origin has on another commit (an unpushed cut of a version cut elsewhere): fetch keeps a tag unless forced
+            for t in sorted(t for t, sha in remote.items() if local.get(t) != sha):
+                GitHelpers.git(repo, 'fetch', '-q', '-f', 'origin', 'tag', t)
 
 
 #--------------------------------------------------------------------------------------------

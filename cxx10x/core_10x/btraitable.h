@@ -128,7 +128,7 @@ public:
         const auto proc = ThreadContext::current_traitable_proc();
         if (origin_cache_is(proc->default_cache()) || proc->cache()->is_descendent_of_origin(this))
             return m_origin_cache;
-        throw runtime_error("not usable - origin cache is not reachable");
+        throw runtime_error("not usable - origin cache is not reachable (made in another thread? share() its processor there, get_shared() it here)");
     }
 
     //-- where an embedded object is stored, as the current scope knows it
