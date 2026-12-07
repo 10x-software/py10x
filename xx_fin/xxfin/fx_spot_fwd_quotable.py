@@ -33,6 +33,5 @@ class FXForwardQuotable(FXSpotQuotable):
 
     ## TODO: similarly to the above, start = md_date, end = start+tenor, pay = end+offset
     def end_date_get(self) -> date:
-        mc = self.mkt_conventions
-        return self.tenor.apply(self.start_date, mc.calendar, mc.roll_rule)
+        return self.mkt_conventions.period_end_date(self.start_date, self.tenor)
 

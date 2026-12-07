@@ -29,8 +29,6 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
     def quotables_by_class_get(self) -> dict:
         today           = self.md_date
         mc              = self.mkt_conventions
-        cal             = mc.calendar
-        roll_rule       = mc.roll_rule
         spot_date       = mc.spot_date(today)
 
         mao         = self.mkt_assembly_object
@@ -49,9 +47,17 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
         stubs, dates                    = [], []
         for stub in mao.create_quotable_stubs(FXForwardQuotable, fwd_data_definition, today):
             tenor       = stub['tenor']  ## stub does have tenor; trying to create FXForwardQuotable too early isn't good
-            start_date  = today if tenor.symbol() == '1B' else spot_date
-            d           = tenor.apply(start_date, cal, roll_rule)
+            overnight   = tenor.symbol() == '1B'
+            if overnight and mc.spot_offset.symbol() == '1B':
+                raise AssertionError(f'{self.mkt_name} >>> 1B <<< forward specification: a T+1 pair has no O/N')
+            start_date  = today if overnight else spot_date
+            d           = mc.period_end_date(start_date, tenor)
             if d == spot_date:
+                ## a T+2 pair's O/N ends on spot whenever T+1 is a USD-only holiday, about 8 days a year: then it gives no pillar. E.g., GBP/USD
+                ## on Fri 10/10/25: the O/N counts 1B on GB to Mon 10/13 (Columbus Day), rolled to Tue 10/14, and spot counts 2B on GB, Monday
+                ## included, to Tue 10/14 as well
+                if overnight:
+                    continue
                 raise AssertionError(f'{self.mkt_name} >>> {tenor.symbol()} <<< forward specification conflicts with spot rate')   ## TODO: may check before raising if the conflicting rate value is diff from the spot rate
             stubs.append(stub)
             dates.append(d)

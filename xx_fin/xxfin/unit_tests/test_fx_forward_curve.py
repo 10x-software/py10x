@@ -19,8 +19,6 @@ def quotes(crosses, md_basis):
     for cross in crosses:
         mc          = FXMktConventions(cross)
         spot_date   = mc.spot_date(md_date)
-        cal         = mc.calendar
-        roll        = mc.roll_rule
 
         dates       = []
         rates       = []
@@ -30,7 +28,9 @@ def quotes(crosses, md_basis):
 
         rdates = [RDate(r.strip()) for r in fxmas[cross][FXForwardQuotable].split(',')]
         for rd in rdates:
-            d = rd.apply(spot_date, cal, roll) if rd.symbol() != '1B' else rd.apply(md_date, cal, roll)
+            d = mc.period_end_date(md_date if rd.symbol() == '1B' else spot_date, rd)
+            if d == spot_date:      ## the O/N when T+1 is spot: no pillar
+                continue
             dates.append(d)
             pts = FXForwardQuotable(mkt_name = cross, tenor = rd, **md_basis).quote
             rates.append(spot_rate + pts)       ## forward quotes are points: outright - spot
@@ -108,17 +108,25 @@ class TestFxForwardCurve:
         with pytest.raises(TraitMethodError, match = 'Spot FX rate quote must be present to build an FX forward curve for USD/CAD'):
             _ = fxc_object.payload
 
-    def test_FxForwardCurveSimple_spot_ON_conflict(self):
+    def test_FxForwardCurveSimple_spot_ON_T1(self):
         cross                   = 'USD/CAD'
         fxc_object              = self.fx_simple_curve_objects[cross]
         mao                     = fxc_object.mkt_assembly_object.quotable_stubs_by_class
         mao[FXForwardQuotable]  = '1B, ' + mao[FXForwardQuotable]
 
-        spot_data_definition = fxc_object.mkt_assembly_object.quotable_stubs_by_class.get(FXSpotQuotable)
-        assert spot_data_definition
-
-        with pytest.raises(TraitMethodError, match = 'USD/CAD >>> 1B <<< forward specification conflicts with spot rate'):
+        with pytest.raises(TraitMethodError, match = r'USD/CAD >>> 1B <<< forward specification: a T\+1 pair has no O/N'):
             _ = fxc_object.payload
+
+    def test_FxForwardCurveSimple_spot_ON_dropped(self):
+        #-- a T+2 pair's O/N ends on spot when T+1 is a USD-only holiday, as GBP/USD's on 10/10/25 (Columbus Day): no pillar
+        cross       = 'GBP/USD'
+        fxc_object  = self.fx_simple_curve_objects[cross]
+        assert '1B' in fxc_object.mkt_assembly_object.quotable_stubs_by_class[FXForwardQuotable]
+
+        spot_date   = FXMktConventions(cross).spot_date(self.md_basis['md_date'])
+        forwards    = fxc_object.quotables_by_class[FXForwardQuotable]
+        assert spot_date not in forwards and all(q.tenor.symbol() != '1B' for q in forwards.values())
+        assert fxc_object.payload.value(spot_date) == pytest.approx(self.quotes[cross][1][0])
 
     @pytest.mark.usefixtures('cxx_or_py_fx_forward_curve')
     def test_FxForwardCurve(self):

@@ -263,6 +263,25 @@ class TestRDate:
         assert RDate.apply_rule(x25, cal, preceding,                '-1M,24C', roll_last_only = True) == date(2025, 10, 24)  ## the result is rolled
         assert RDate.apply_rule(x25, cal, BIZDAY_ROLL_RULE.NO_ROLL, '-1M,24C', roll_last_only = True) == date(2025, 10, 25)
 
+    def test_apply_respecting_month_end(self):
+        cal         = _WeekendCalendar()
+        following   = BIZDAY_ROLL_RULE.FOLLOWING
+        oct31       = date(2025, 10, 31)    ## a Friday, the last bizday of October
+
+        def respecting_month_end(symbol, d):
+            return RDate(symbol).apply_respecting_month_end(d, cal, following)
+
+        assert RDate('1M').apply(oct31, cal, following)       == date(2025, 12, 1)    ## 11/30 is a Sunday
+        assert respecting_month_end('1M', oct31)              == date(2025, 11, 28)   ## the last bizday of November
+        assert respecting_month_end('-1M', oct31)             == date(2025, 9, 30)
+        assert respecting_month_end('1Q', oct31)              == date(2026, 1, 30)
+        assert respecting_month_end('1Y', oct31)              == date(2026, 10, 30)
+        assert respecting_month_end('1M', date(2026, 2, 27))  == date(2026, 3, 31)    ## the last bizday, not the last day (2/28 is a Saturday)
+
+        assert respecting_month_end('1M', date(2025, 10, 30)) == date(2025, 12, 1)    ## not a month end: as apply()
+        assert respecting_month_end('1W', oct31)              == date(2025, 11, 7)    ## not month-based: as apply()
+        assert respecting_month_end('2B', oct31)              == date(2025, 11, 4)
+
     def test_conversion_freq_multiplier(self):
         """Test conversion_freq_multiplier method."""
         # Same frequency
