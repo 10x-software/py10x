@@ -166,18 +166,20 @@ bool BTraitableProcessor::accept_existing(BTraitable *obj) const {
             origin_cache->set_lazy_load_flags(tid, XCache::REPLACE_EXISTING);
             return false;
         }
+        origin_cache->remove_temp_object_cache(obj->tid());
         obj->set_id_value(id_value);
         obj->set_origin_cache(origin_cache);
         return true;
     }
-    if (cls->instance_in_store(tid)) {
-        cache->remove_temp_object_cache(obj->tid());
-        obj->set_id_value(id_value);
-        obj->set_origin_cache(cache);
-        obj->set_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST| flags() & DEBUG);
-        return true;
-    }
-    return false;
+
+    if (!cls->instance_in_store(tid))
+        return false;
+
+    cache->remove_temp_object_cache(obj->tid());
+    obj->set_id_value(id_value);
+    obj->set_origin_cache(cache);
+    obj->set_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST| flags() & DEBUG);
+    return true;
 }
 
 py::object BTraitableProcessor::share_object(BTraitable* obj, const bool accept_existing, const bool replace_existing) const {
