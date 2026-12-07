@@ -8,7 +8,7 @@ authors = [
 license = {text = "MIT"}
 requires-python = ">=3.11,<3.14"
 dependencies = [
-    "py10x-kernel (>=0.4.1rc3,<0.4.1rc4)",
+    "py10x-kernel (>=0.4.1rc4,<0.4.1rc5)",
     "py10x-infra (>=0.4.1rc2,<0.4.1rc3)",
     "importlib-resources (>=6.5.2,<6.6.0)",
     "numpy>=2.2.2,<2.5.0",
@@ -226,7 +226,7 @@ build = [
 ]
 dev = ["py10x-core[dev]"]
 extras = ["py10x-core[rio,qt,jit,aadc,examples,postgres]"]
-test = ["py10x-fin-base>=0.2.2rc3"]
+test = ["py10x-fin-base>=0.2.2rc4"]
 # Fin-base's extras for its tests, kept out of `test` (whose pin xx-promote rewrites); the version
 # comes from `test`. Lets uv.lock / constraints.txt cover blpapi, xbbg, aadc like `--all-extras` did.
 test-extras = ["py10x-fin-base[bbg,aadc,dev]"]
