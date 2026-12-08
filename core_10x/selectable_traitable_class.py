@@ -24,7 +24,7 @@ class SelectableTraitableClass:
 
     Callers then build via `ZeroRateCurve.selected_class()(**trait_values)` instead of
     `ZeroRateCurve(**trait_values)`, and transparently get CompanyZRC (or whatever is
-    registered when selected_class() is first called in the process) instead. `selectable_base_class` is a `type` ID trait, so the registration
+    registered) instead. `selectable_base_class` is a `type` ID trait, so the registration
     survives a future PackageRefactoring.move_class() rename of the base class itself.
     """
     @classmethod

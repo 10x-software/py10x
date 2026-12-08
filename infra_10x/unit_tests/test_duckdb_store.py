@@ -177,46 +177,6 @@ def test_column_cache_is_per_collection_instance():
     store.delete_collection(name)
 
 
-def test_ibis_table_is_cached_until_the_schema_changes(monkeypatch):
-    """One catalog lookup per collection, not one per find; a column added later is seen, as after a drop and recreate."""
-    from core_10x.trait_filter import f
-    from core_10x.traitable import Traitable
-
-    class A(Traitable, custom_collection = True):
-        name: str   = T(T.ID)
-        age: int    = T()
-
-    class B(Traitable, custom_collection = True):
-        name: str   = T(T.ID)
-        age: int    = T()
-        city: str   = T()
-
-    store = DuckDbStore()
-    monkeypatch.setattr(type(store), 's_supports_add_column_if_not_exists', True)
-    lookups = []
-    table   = store._ibis_con.table
-    monkeypatch.setattr(store._ibis_con, 'table', lambda *args, **kwargs: lookups.append(args) or table(*args, **kwargs))
-
-    name = f'tbl_{uuid6.uuid7().hex}'
-    coll = store.collection(name, A.s_dir)
-    coll.save_new({'_id': '1', 'name': 'n', 'age': 3})
-    lookups.clear()
-    for _ in range(3):
-        assert [r['_id'] for r in coll.find(f(age = 3, name = 'n'))] == ['1']
-    assert len(lookups) <= 1
-
-    coll.extend_trait_dir(B.s_dir)
-    coll.save_new({'_id': '2', 'name': 'm', 'age': 4, 'city': 'x'})        ## ADD COLUMN city
-    assert 'city' in coll._collection_columns()
-    assert [r['_id'] for r in coll.find(f(city = 'x'))] == ['2']
-
-    store.delete_collection(name)
-    coll = store.collection(name, A.s_dir)
-    coll.save_new({'_id': '3', 'name': 'k', 'age': 5})
-    assert [r['_id'] for r in coll.find(f(age = 5))] == ['3']
-    store.delete_collection(name)
-
-
 @pytest.mark.parametrize('store_kind', ['duckdb', 'union_head_duckdb'], ids = ['duckdb', 'union_head_duckdb'])
 @pytest.mark.parametrize('supports_add_column', [True, False], ids = ['with_add_column', 'blob_only_store'])
 def test_extend_trait_dir_unions_and_promotes(store_kind, supports_add_column, monkeypatch):

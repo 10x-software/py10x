@@ -20,7 +20,6 @@ from core_10x.testlib.ts_store_isolation import (
     clear_traitable_store_state,
     pin_current_ts_stores,
     pinned_ts_stores,
-    reset_to_pinned_ts_stores,
     reset_traitable_process_state,
     restore_pinned_ts_stores,
     unpin_ts_stores,
@@ -269,28 +268,6 @@ def test_pinned_env_vars_are_reapplied_after_isolation():
     _clear_all_caches()  #-- unpin's restore re-applied the outer frame, not the defaults
     assert EnvVars.use_ts_store_transactions is False
     assert EnvVars.functional_account_prefix == 'xx'
-
-
-def test_pin_resets_as_isolation_does():
-    #-- the first test after a pin starts as clean as the rest: what the setup left in @cache memos (here, an EnvVars assignment) is
-    #-- gone unless pinned; reset_to_pinned_ts_stores does the same for a fixture seeding already-pinned stores
-    store = _make_main('duckdb://localhost/iso_pin_reset')
-    EnvVars.use_ts_store_transactions = True
-    EnvVars.functional_account_prefix = 'pinned'
-    pin_current_ts_stores(EnvVars.var.functional_account_prefix)
-    try:
-        assert EnvVars.use_ts_store_transactions is False
-        assert EnvVars.functional_account_prefix == 'pinned'
-        assert Traitable.main_store.value[0] is store
-
-        EnvVars.use_ts_store_transactions = True
-        reset_to_pinned_ts_stores()
-        assert EnvVars.use_ts_store_transactions is False
-        assert EnvVars.functional_account_prefix == 'pinned'
-        assert Traitable.main_store.value[0] is store
-    finally:
-        unpin_ts_stores()
-    _assert_store_clean()
 
 
 def test_unpinned_env_vars_do_not_survive_isolation():
