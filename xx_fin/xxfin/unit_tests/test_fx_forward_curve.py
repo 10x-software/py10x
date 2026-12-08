@@ -108,6 +108,12 @@ class TestFxForwardCurve:
         with pytest.raises(TraitMethodError, match = 'Spot FX rate quote must be present to build an FX forward curve for USD/CAD'):
             _ = fxc_object.payload
 
+    def test_forward_quotable_dates(self):
+        #-- the O/N from md_date, the rest from spot (Tue 10/14: Mon 10/13, Columbus Day, counts for GBP/USD), as the curve's pillars
+        on, one_week = (FXForwardQuotable(mkt_name = 'GBP/USD', tenor = RDate(t), **self.md_basis) for t in ('1B', '1W'))
+        assert (on.start_date, on.end_date) == (date(2025, 10, 10), date(2025, 10, 14))
+        assert (one_week.start_date, one_week.end_date) == (date(2025, 10, 14), date(2025, 10, 21))
+
     def test_FxForwardCurveSimple_spot_ON_T1(self):
         cross                   = 'USD/CAD'
         fxc_object              = self.fx_simple_curve_objects[cross]

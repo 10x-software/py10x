@@ -31,6 +31,9 @@ class FXForwardQuotable(FXSpotQuotable):
     # def dc_fraction_get(self) -> float:
     #     return self.mkt_conventions.dc_convention(self.start_date, self.end_date)
 
+    def start_date_get(self) -> date:   ## the O/N (1B) runs from md_date, every other tenor from spot, as FXForwardCurve's pillars
+        return self.md_date if self.tenor.symbol() == '1B' else self.mkt_conventions.spot_date(self.md_date)
+
     ## TODO: similarly to the above, start = md_date, end = start+tenor, pay = end+offset
     def end_date_get(self) -> date:
         return self.mkt_conventions.period_end_date(self.start_date, self.tenor)
