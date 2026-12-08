@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import io
 import pickle
+import re
 import shlex
 from typing import TYPE_CHECKING
 
@@ -33,6 +34,13 @@ class PyClass:
     @staticmethod
     def top_level_package(cls) -> str:
         return cls.__module__.split('.', maxsplit = 1)[0]
+
+    @staticmethod
+    def camel_to_snake(name: str, suffix: str = None) -> str:
+        """E.g. 'BbgMdAdapter' -> 'bbg_md_adapter'; a run of capitals stays one word: 'IRSwapQuotable' -> 'ir_swap_quotable'."""
+        snake = re.sub('(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])', '_', name).lower()
+        return snake if not suffix else snake + suffix
+
 
     #===================================================================================================================
     #   Finding classes/symbols in the code base

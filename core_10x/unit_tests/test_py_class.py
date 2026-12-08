@@ -44,6 +44,30 @@ def test_top_level_package_builtin():
 
 
 #----------------------------------------------------------------------------
+#   camel_to_snake()
+#----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    'name, expected',
+    [
+        ('PyClass', 'py_class'),
+        ('BbgMdAdapter', 'bbg_md_adapter'),
+        ('IRSwapQuotable', 'ir_swap_quotable'),
+        ('BbgMdAdapterIR', 'bbg_md_adapter_ir'),
+        ('Fx2Spot', 'fx2_spot'),
+        ('lower', 'lower'),
+    ],
+)
+def test_camel_to_snake(name, expected):
+    assert PyClass.camel_to_snake(name) == expected
+
+
+def test_camel_to_snake_with_suffix():
+    assert PyClass.camel_to_snake('BbgMdAdapter', suffix = 's') == 'bbg_md_adapters'
+
+
+#----------------------------------------------------------------------------
 #   find_symbol()
 #----------------------------------------------------------------------------
 
