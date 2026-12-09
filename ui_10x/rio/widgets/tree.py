@@ -41,13 +41,29 @@ class TreeWidget(Widget, i.TreeWidget):
     s_component_class           = rio.TreeView
     s_pass_children_in_kwargs   = False
     s_unwrap_single_child       = False
-    s_default_kwargs            = {'selection_mode': 'none'}
+    s_default_kwargs            = {'selection_mode': 'single'}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.handlers                           = {}
         self.col_count                          = 1
         self.header_labels: list[str] | None    = None
+        self._kwargs['on_selection_change']     = self._keep_selection
+
+    def _keep_selection(self, event: rio.TreeViewSelectionChangeEvent):
+        """As QTreeWidget, a selected item pressed again stays selected, as its press handler runs again: rio's unselects
+        it, and takes the browser's empty selection after this handler, so select it back after that."""
+        if event.selected_items:
+            self._kwargs['selected_items'] = event.selected_items
+            return
+
+        rendered    = self.subcomponent
+        tree        = rendered if isinstance(rendered, rio.TreeView) else rendered.children[1]   #-- under build's header
+
+        async def reselect(kept = self._kwargs['selected_items']):
+            tree.selected_items = kept
+
+        tree.session.create_task(reselect())
 
     def _to_simple_tree_item(self, item: TreeItem) -> rio.SimpleTreeItem:
         """Emit a SimpleTreeItem in this build (do not reuse cross-build Components)."""

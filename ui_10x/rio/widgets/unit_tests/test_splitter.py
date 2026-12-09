@@ -121,6 +121,46 @@ async def _drag_handle(client, dx: float) -> None:
     await asyncio.sleep(1.0)
 
 
+async def test_drag_follows_the_pointer() -> None:
+    """Every step of a drag counts, not only the first (a mouse sends many small ones), and the handle ends under the pointer."""
+    widget = _widget()
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as client:
+        await asyncio.sleep(1.2)
+        initial = (await client.execute_js(_MEASURE))[0]['kids']
+        await _drag_handle(client, 150)
+        dragged = (await client.execute_js(_MEASURE))[0]['kids']
+        assert abs(dragged[0] - initial[0] - 150) <= 1, f'a 150px drag in 10 steps must move the handle 150px: {initial} then {dragged}'
+
+
+_TEXT_WIDTH = """(() => {
+    const row = document.querySelector('.rio-linear-container.rio-row').firstElementChild.firstElementChild;
+    return Math.round(row.children[0].querySelector('.rio-text').getBoundingClientRect().width);
+})()"""
+
+
+async def test_zero_proportion_takes_its_content_size() -> None:
+    """A pane of proportion 0 is as wide as its content, and stays so as the window narrows: the other panes give up the
+    width, so the splitter must shrink with the window rather than keep its panes' sizes. A drag makes it a proportion."""
+    app = rio.App(name = 'splitter_natural', build = lambda: _splitter([0.0, 1.0], labels = ('A' * 10, 'B' * 48)))
+    async with rio.testing.BrowserClient(app) as client:
+        await asyncio.sleep(1.2)
+        first                   = (await client.execute_js(_MEASURE))[0]
+        pane_a, handle, pane_b  = first['kids']
+        assert abs(pane_a - _PANE_MARGIN_PX - await client.execute_js(_TEXT_WIDTH)) <= 1, f'not the width of its text: {first}'
+        assert pane_a + handle + pane_b == first['row']
+
+        page = client.playwright_page
+        await page.set_viewport_size({'width': first['row'] - 200, 'height': page.viewport_size['height']})
+        await asyncio.sleep(1.0)
+        narrowed = (await client.execute_js(_MEASURE))[0]
+        assert narrowed['row'] == first['row'] - 200 and abs(narrowed['kids'][0] - pane_a) <= 1, f'{first} then {narrowed}'
+        assert sum(narrowed['kids']) == narrowed['row']
+
+        await _drag_handle(client, 100)
+        dragged = (await client.execute_js(_MEASURE))[0]['kids']
+        assert abs(dragged[0] - pane_a - 100) <= 1 and sum(dragged) == narrowed['row'], f'{narrowed} then {dragged}'
+
+
 async def test_replace_widget_keeps_the_split() -> None:
     """As QSplitter does: rebuilding for the new pane must not reset a dragged split to the stretch factors."""
     widget = _widget(1, 2)
