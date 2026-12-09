@@ -39,12 +39,13 @@ A provider is what a stored quote names as its origin, for example `'Abu Dhabi M
 Its traits:
 
 - the `MdAdapter` class;
-- an `MdReader`, embedded (`T.EMBEDDED`);
+- an `MdReader`, embedded (`T.EMBEDDED`) and required;
 - the snapshots it serves, `{CLOSE}` by default. A missing quote of another snapshot (for example
   `MANUAL`) is simply missing: nothing is read and nothing is reported.
 
-A provider may have no reader. That is how fixed data sets are kept, such as `XX_DEV`, whose quotes
-were made by hand. Ingesting through a provider without a reader raises an `AssertionError`.
+A fixed data set, such as `XX_DEV` whose quotes were made by hand, is not a provider. Its quotes carry
+the name `'XX_DEV'`, but no provider has that name, so ingesting them throws: the provider lookup
+finds nothing.
 
 ### MdReader: how a source is reached
 
@@ -77,15 +78,16 @@ Today `MktDataBasis.provider_name` is part of every quote's and every curve's ID
 meaning:
 
 - `MktDataBasis` keeps `mkt_name`, `md_date` and `snapshot`.
-- Quotes get `md_provider: MdProvider = T(T.ID)`: `MktQuotable`, and also `QuotableOverride` and
-  `CmHistMktQuoteSim`, which derive from `MktDataBasis` directly.
+- Quotes get `md_provider: str = T(T.ID)`, the provider's name: `MktQuotable`, and also
+  `QuotableOverride` and `CmHistMktQuoteSim`, which derive from `MktDataBasis` directly.
 - Curves get `md_source: MdSource = T(T.ID)`: `SyntheticMktDataWithoutMas` and everything below it.
   A curve resolves each of its input quotes through its source, because one curve's inputs may come
   from different providers (cash deposits and swaps of one SOFR curve; the base market of a spread
   curve).
 
-Both traits are references to the stored records. A probe confirmed that py10x supports this for an ID
-trait: the quote's ID holds the provider's own ID, for example `Abu Dhabi Main BBG Table|SOFR`.
+A quote holds the provider's name rather than a reference, so a fixed set such as `XX_DEV` needs no
+provider record (see MdProvider). A curve's `md_source` is a reference to the stored record. A probe
+confirmed that py10x supports a reference in an ID trait: the ID holds the record's own ID.
 
 ## PricingContext
 
@@ -144,8 +146,8 @@ feed the exceptions report.
 
 ## Existing data and tools
 
-- Fixed sets such as `XX_DEV` become providers without a reader. `XX_TEST` becomes a BBG provider
-  that reads the local `data` table.
+- Fixed sets such as `XX_DEV` are not providers: their quotes carry the name only. `XX_TEST` becomes
+  a BBG provider that reads the local `data` table.
 - A backfill (for example a year of history for every market in the scopes) has no machinery of its
   own: for each date, an INGESTING context and `existing_instance()` for every quote the scopes list.
   `MktQuotableSaver` (`xxfin_testing/mkt_quotable_savers.py`) will be retired.
