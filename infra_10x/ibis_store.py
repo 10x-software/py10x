@@ -143,7 +143,7 @@ class IbisCollection(TsCollection):
         return ibis.or_(*matches).fill_null(False)
 
     def _json_literal(self, value):
-        return ibis.literal(json.dumps(value, separators = (',', ':'), default = self._json_encode_value)).cast(self._store.s_json_type)
+        return self._store._json_literal(json.dumps(value, separators = (',', ':'), default = self._json_encode_value))
 
     def _ibis_order_cols(self, name: str, trait = None) -> tuple:
         """Sort key(s) for ``name``. Typed/physical: one col. Untyped JSON: float, bool, str unwraps (null off-type)."""
@@ -601,6 +601,10 @@ class IbisStore(TsStore):
     def _json_value_forms(self, values: list) -> list:
         """The forms of ``values`` to compare with a stored JSON value."""
         return values
+
+    def _json_literal(self, text: str):
+        """JSON ``text`` as a literal to compare with a stored JSON value."""
+        return ibis.literal(text).cast(self.s_json_type)
 
     def _json_array_has_null(self, elements):
         return elements.contains(ibis.literal('null').cast(self.s_json_type))

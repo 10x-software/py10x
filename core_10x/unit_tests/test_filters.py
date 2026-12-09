@@ -933,6 +933,31 @@ class TestCompoundFilters:
         assert self._whole_value_sample_ids(store, [10, 20], 'any') == ['ints']
         assert self._whole_value_sample_ids(store, IN([10, [10, 20]]), 'any') == ['float', 'ints', 'scalar']
 
+    @pytest.mark.parametrize('value', ['é', '\x1f', 1e-07], ids = ['non-ascii', 'control-char', 'exponent-float'])
+    def test_values_duckdb_writes_unlike_python(self, prepared, value):
+        """DuckDB compares JSON as text, so the filter literal must be written as DuckDB writes the stored value (#174)."""
+        store, *_ = prepared
+
+        class Escaped(Traitable, custom_collection = True, keep_history = False):
+            marker: str = T(T.ID)
+            v: list     = T()
+            d: dict     = T()
+            a: Any      = T()
+
+        coll_name   = 'es_' + uuid6.uuid7().hex[:12]
+        coll        = store.collection(coll_name, Escaped.s_dir)
+        ids         = lambda **q: sorted(r['_id'] for r in coll.find(f(**q, trait_dir = Escaped.s_dir)))
+        try:
+            for marker, item in (('hit', value), ('miss', 'y')):
+                values = {'v': [item, 'x'], 'd': {'k': item}, 'a': item}
+                coll.save_new({'_id': marker, 'marker': marker, **{n: Escaped.s_dir[n].serialize_value(x) for n, x in values.items()}})
+            assert ids(v = value) == ['hit']
+            assert ids(v = [value, 'x']) == ['hit']
+            assert ids(d = {'k': value}) == ['hit']
+            assert ids(a = IN([value, 10])) == ['hit']
+        finally:
+            store.delete_collection(coll_name)
+
     @pytest.mark.parametrize('kind', ['list', 'any'])
     @pytest.mark.parametrize(
         ('op', 'expected'),

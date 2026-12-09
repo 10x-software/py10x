@@ -22,10 +22,6 @@ Known follow-up work that is not scheduled yet. Each item is a short summary; th
   [#173](https://github.com/10x-software/py10x/issues/173). `f(v='10')` matches a stored `10` on DuckDB and Postgres
   but not on Mongo; it probably should not match on any store. Proposed fix: require `Any` traits
   to be runtime (`RT`), so they are never stored or filtered on a store.
-- **Non-ASCII filter values never match on DuckDB** — added 2026-11-04,
-  [#174](https://github.com/10x-software/py10x/issues/174). List item, whole-list, dict and `Any` filters with a
-  non-ASCII value find nothing, because the filter's JSON literal is ASCII-escaped. Proposed fix: `ensure_ascii=False`
-  in `IbisCollection._json_literal`, which made all four match in a trial patch.
 - **Scopes leak out of suspended generators and coroutines** — added 2026-11-16,
   [#177](https://github.com/10x-software/py10x/issues/177). A scope block that spans a `yield` or `await` stays on the
   thread's stack while the frame is suspended, so the caller or another asyncio task runs inside it. Documented as a

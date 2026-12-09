@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 import duckdb
 import ibis
+import ibis.expr.datatypes as ibis_dtypes
 from core_10x.ts_store import TsDuplicateKeyError
 
 from infra_10x.ibis_store import (
@@ -17,6 +18,11 @@ from infra_10x.ibis_store import (
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from datetime import datetime
+
+
+@ibis.udf.scalar.builtin(name = 'json')
+def _duckdb_json(text: ibis_dtypes.JSON) -> ibis_dtypes.JSON:
+    """DuckDB's ``json()``: parses JSON text and writes it back the way DuckDB writes JSON."""
 
 
 class DuckDbStore(IbisStore, resource_name = 'DUCK_DB'):
@@ -103,6 +109,10 @@ class DuckDbStore(IbisStore, resource_name = 'DUCK_DB'):
         # DuckDB compares JSON as text, so 10 would not match a stored 10.0, as it does in Mongo and in jsonb.
         whole = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and float(v).is_integer()
         return [form for v in values for form in ((int(v), float(v)) if whole(v) else (v,))]
+
+    def _json_literal(self, text: str):
+        # DuckDB compares JSON as text and writes é, 1e-07 and \x1f unlike Python: rewrite the literal with DuckDB's writer.
+        return _duckdb_json(super()._json_literal(text))
 
     def _json_array_has_null(self, elements):
         # DuckDB reads a JSON null element as SQL NULL, which contains() cannot find.
