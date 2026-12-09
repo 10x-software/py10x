@@ -1823,6 +1823,10 @@ class NamedOidc(NamedResource):
     s_resource_dt: CONCRETE_RESOURCE = CONCRETE_RESOURCE.OIDC
 
 
+class NamedRelDbResource(NamedResource):
+    s_resource_dt: CONCRETE_RESOURCE = CONCRETE_RESOURCE.REL_DB
+
+
 class TsClassAssociation(Traitable):
     py_canonical_name: str  = T(T.ID)
     ts_logical_name: str    = T(Ui.choice('Store Name'))
