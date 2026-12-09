@@ -3,3 +3,7 @@
 /workspace.xml
 # Editor-based HTTP Client requests
 /httpRequests/
+# Per machine: an interpreter name can resolve to another clone's venv; modules.xml lists the .iml files
+/*.iml
+/misc.xml
+/modules.xml

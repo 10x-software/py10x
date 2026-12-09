@@ -13,3 +13,7 @@
 # CMake profiles stay per machine: Windows enables the Debug preset (CMakePresets.json), elsewhere CLion
 # uses its own default Debug profile. CLion rewrites this file on every settings save.
 /cmake.xml
+# Per machine: an interpreter name can resolve to another clone's venv; modules.xml lists the .iml files
+/*.iml
+/misc.xml
+/modules.xml
