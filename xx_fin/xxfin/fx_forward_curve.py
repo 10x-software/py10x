@@ -29,11 +29,8 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
     def quotables_by_class_get(self) -> dict:
         today           = self.md_date
         mc              = self.mkt_conventions
-        cal             = mc.calendar
-        roll_rule       = mc.roll_rule
         spot_date       = mc.spot_date(today)
 
-        mkt_basis   = self.md_basis
         mao         = self.mkt_assembly_object
 
         spot_data_definition = mao.quotable_stubs_by_class.get(FXSpotQuotable)
@@ -41,19 +38,31 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
             raise AssertionError(f'Spot FX rate quote must be present to build an FX forward curve for {self.mkt_name}')
 
         quotables                   = {}
-        spot_quotable               = FXSpotQuotable.existing_instance(**mkt_basis)
+        (spot_quotable,)            = self.existing_quotables(FXSpotQuotable, [{}])
         quotables[FXSpotQuotable]   = {spot_date: spot_quotable}
 
         fwd_data_definition             = mao.quotable_stubs_by_class.get(FXForwardQuotable)
         forwards                        = {}
         quotables[FXForwardQuotable]    = forwards
+        stubs, dates                    = [], []
         for stub in mao.create_quotable_stubs(FXForwardQuotable, fwd_data_definition, today):
             tenor       = stub['tenor']  ## stub does have tenor; trying to create FXForwardQuotable too early isn't good
-            start_date  = today if tenor.symbol() == '1B' else spot_date
-            d           = tenor.apply(start_date, cal, roll_rule)
+            overnight   = tenor.symbol() == '1B'
+            if overnight and mc.spot_offset.symbol() == '1B':
+                raise AssertionError(f'{self.mkt_name} >>> 1B <<< forward specification: a T+1 pair has no O/N')
+            start_date  = today if overnight else spot_date
+            d           = mc.period_end_date(start_date, tenor)
             if d == spot_date:
+                ## a T+2 pair's O/N ends on spot whenever T+1 is a USD-only holiday, about 8 days a year: then it gives no pillar. E.g., GBP/USD
+                ## on Fri 10/10/25: the O/N counts 1B on GB to Mon 10/13 (Columbus Day), rolled to Tue 10/14, and spot counts 2B on GB, Monday
+                ## included, to Tue 10/14 as well
+                if overnight:
+                    continue
                 raise AssertionError(f'{self.mkt_name} >>> {tenor.symbol()} <<< forward specification conflicts with spot rate')   ## TODO: may check before raising if the conflicting rate value is diff from the spot rate
-            quotable = FXForwardQuotable.existing_instance(**stub, **mkt_basis)
+            stubs.append(stub)
+            dates.append(d)
+
+        for d, quotable in zip(dates, self.existing_quotables(FXForwardQuotable, stubs), strict = True):     ## one store query
             # tenor = quotable.tenor
             # start_date = today if tenor.symbol() == '1B' else spot_date
             # d = tenor.apply(start_date, cal, roll_rule)
@@ -65,10 +74,14 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
         return quotables
 
     def payload_get(self) -> DateCurve:
-        fx_crv = DateCurve(beginning_of_time = self.md_date)
-        for quotables_by_date in self.quotables_by_class.values():
-            for d, quotable in quotables_by_date.items():
-                fx_crv.update(d, quotable.quote)
+        fx_crv                      = DateCurve(beginning_of_time = self.md_date)
+        quotables_by_class          = self.quotables_by_class
+        (spot_date, spot_quotable), = quotables_by_class[FXSpotQuotable].items()
+        spot                        = spot_quotable.quote
+        fx_crv.update(spot_date, spot)
+        ## the forwards are quoted as points (outright - spot), so the outrights depend on the spot: a spot move moves the whole curve
+        for d, quotable in quotables_by_class.get(FXForwardQuotable, {}).items():
+            fx_crv.update(d, spot + quotable.quote)
 
         ## if only spot rate is given (no forwards) then use it for all fx conversions
         if len(fx_crv.values) < 2:

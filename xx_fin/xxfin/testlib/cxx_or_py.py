@@ -27,6 +27,7 @@ import xxfin.ir_zero_rate_curve_ql
 import xxfin.py_rate_curve
 import xxfin.ql_adapter
 import xxfin.rate_curve
+import xxfin.std_disc_curve
 import xxfin.zrc_bootstrap
 
 #-- Each cxx_or_py_* fixture reloads, under use_cxx's flags, the modules that bind the py or cxx twins (COMPOUNDING,
@@ -81,7 +82,9 @@ def pytest_runtest_call(item):
 
 @pytest.fixture
 def cxx_or_py_fin_instrument(request, cxx_or_py_fx_forward_curve):
-    _reload(request, xxfin.fin_instrument, xxfin.ccy_forward)
+    _reload(request, xxfin.std_disc_curve, xxfin.fin_instrument, xxfin.ccy_forward)
+    assert xxfin.std_disc_curve.ZeroRateCurve is xxfin.ir_zero_rate_curve.ZeroRateCurve
+    assert xxfin.fin_instrument.StdDiscCurve is xxfin.std_disc_curve.StdDiscCurve
     assert xxfin.fin_instrument.ZeroRateCurve is xxfin.ir_zero_rate_curve.ZeroRateCurve
     yield
 

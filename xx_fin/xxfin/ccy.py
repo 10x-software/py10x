@@ -48,7 +48,8 @@ class Ccy(NamedTraitable):
         """
         Makes sure that ccy refers to a "known" Ccy instance and returns it.
         :param ccy: for name (str), just checks if the ID exists.
-        If the Ccy instance is provided for any reason, checks that it exists in the Store (more expensive).
+        If the Ccy instance is provided for any reason, checks that it exists in the Store (more expensive): once per ccy per process,
+        as "exists" is kept (_ids_in_store), while a miss is not, so a ccy added to the Store later passes then.
         :return: A "known" Ccy instance, otherwise throws.
         """
         if type(ccy) is str:
@@ -57,7 +58,17 @@ class Ccy(NamedTraitable):
         elif not isinstance(ccy, Ccy):
             raise TypeError(f'Invalid ccy type: {type(ccy)}')
 
-        if not cls.exists_in_store(ccy.id()):
-            raise ValueError(f'{ccy} does not exist in Store: {Ccy.store()}')
+        ids     = cls._ids_in_store()
+        ccy_id  = ccy.id()
+        if ccy_id not in ids:
+            if not cls.exists_in_store(ccy_id):
+                raise ValueError(f'{ccy} does not exist in Store: {Ccy.store()}')
+            ids.add(ccy_id)
 
         return ccy
+
+    @staticmethod
+    @cache
+    def _ids_in_store() -> set:
+        ## the ccy ids verified to exist in the Store, for the process (as other @cache memos, cleared with them, e.g., by the tests)
+        return set()

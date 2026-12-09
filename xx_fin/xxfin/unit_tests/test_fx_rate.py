@@ -22,24 +22,24 @@ def quotes(crosses, provider, md_date, snapshot):
     for cross in crosses:
         mc      = FXMktConventions(cross)
         spot    = mc.spot_date(md_date)
-        cal     = mc.calendar
-        roll    = mc.roll_rule
 
-        dates = []
-        rates = []
+        dates       = []
+        rates       = []
+        spotrate    = FXSpotQuotable(mkt_name = cross, provider_name = provider, md_date = md_date, snapshot = snapshot).quote
         if SPOT:
-            spotrate = FXSpotQuotable(mkt_name = cross, provider_name = provider, md_date = md_date, snapshot = snapshot).quote
             dates.append(spot)
             rates.append(spotrate)
 
         if FWDS:
             rdates = [RDate(r.strip()) for r in fxmas[cross][FXForwardQuotable].split(',')]
             for rd in rdates:
-                d = rd.apply(spot, cal, roll) if rd.symbol() != '1B' else rd.apply(md_date, cal, roll)
+                d = mc.period_end_date(md_date if rd.symbol() == '1B' else spot, rd)
+                if d == spot:       ## the O/N when T+1 is spot: no pillar
+                    continue
                 dates.append(d)
-                r = FXForwardQuotable(mkt_name = cross, tenor = rd, provider_name = provider, md_date = md_date,
-                                      snapshot = snapshot).quote
-                rates.append(r)
+                pts = FXForwardQuotable(mkt_name = cross, tenor = rd, provider_name = provider, md_date = md_date,
+                                        snapshot = snapshot).quote
+                rates.append(spotrate + pts)        ## forward quotes are points: outright - spot
             if SPOT:
                 rdates.insert(0, 'spot')
 

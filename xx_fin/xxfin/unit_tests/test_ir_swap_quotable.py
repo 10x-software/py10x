@@ -31,7 +31,7 @@ class TestIRSwapQuotable:
             roll_rule   = BIZDAY_ROLL_RULE.MOD_FOLLOWING,
             dc_conv     = DAY_COUNT_CONVENTION.ACT365,
             swap_freq   = RDate('1Y'),
-            pay_delay   = RDate('2B'),
+            pay_delay   = RDate('0B'),      ## GBP SONIA OIS: no payment lag
             tenor_sym   = '10Y',
         )
 

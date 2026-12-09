@@ -82,7 +82,8 @@ any other currency.
 
 Instruments and FX curves never name the discount-curve class: they build `ZeroRateCurve.selected_class()`, the class
 registered for `ZeroRateCurve` in a `SelectableTraitableRecord` (py10x-core's `SelectableTraitableClass`), or
-`ZeroRateCurve` itself, the native bootstrap, when none is. To calibrate your own way, subclass `ZeroRateCurve`,
+`ZeroRateCurve` itself, the native bootstrap, when none is. An instrument gets its curve from `StdDiscCurve`, which
+builds one per ccy and pricing context and shares it among the instruments discounted on it. To calibrate your own way, subclass `ZeroRateCurve`,
 override `payload_get()` to return the bootstrapped `RateCurve`, and register the subclass:
 
 ```python
@@ -93,8 +94,12 @@ from xxfin.ir_zero_rate_curve_ql import ZeroRateCurveQL
 SelectableTraitableRecord(selectable_base_class = ZeroRateCurve, selected_class = ZeroRateCurveQL, _replace = True).save()
 ```
 
-The record is saved to the store, so the choice holds for every process that uses it; no call site changes. An
-unsaved record selects the class for the current process only.
+The record is saved to the store, so the choice holds for every process that uses it; no call site changes.
+`selected_class()` looks up the record once per process and remembers the answer (`ZeroRateCurve` itself if nothing is
+registered), so building thousands of curves doesn't query the store each time. In a process that has already called
+it, a registration, saved or not, takes effect only after `ZeroRateCurve.selected_class.clear()` (it clears the answer for
+every class), and only for curves built after that. To price with another curve in a what-if, set
+`StdDiscCurve(pc = pc, ccy = ccy).curve` in a Scenario.
 `ZeroRateCurveQL` ([`ir_zero_rate_curve_ql.py`](xxfin/ir_zero_rate_curve_ql.py)), a QuantLib `PiecewiseLinearZero`
 bootstrap of deposits and OIS swaps, is the worked example of such a subclass, and the tests use it to check the native
 Python and C++ bootstraps against QuantLib.

@@ -181,15 +181,34 @@ class RDate(Nucleus):
 
     def apply_no_roll(self, d: date) -> date:
         assert self.freq != TENOR_FREQUENCY.BIZDAY, f'apply_no_roll() is not applicable for BIZDAY type RDate {self.symbol()}'
-        return self.apply(d, Calendar.none, BIZDAY_ROLL_RULE.NO_ROLL)
+        return self.apply(d, Calendar.none(), BIZDAY_ROLL_RULE.NO_ROLL)
+
+    def apply_respecting_month_end(self, d: date, cal: Calendar, roll_rule: BIZDAY_ROLL_RULE) -> date:
+        """
+        apply(), but a month-based tenor (M, Q, S, Y) from the last bizday of a month ends on the last bizday of the target month,
+        e.g. '1M' from Fri 10/31/25 gives Fri 11/28/25, not 11/30 (a Sunday) rolled
+        """
+        cls     = self.__class__
+        freqs   = cls.s_tenor_frequency_class
+        if cls.s_frequency_table[self.freq][TENOR_PARAMS.MIN_FREQUENCY] is freqs.MONTH:
+            last_bizday = BIZDAY_ROLL_RULE.PRECEDING
+            if cls(freq = freqs.EOM, count = 0).apply(d, cal, last_bizday) == d:
+                _, in_months = cls(freq = freqs.MONTH, count = 1).equate_freq(self)
+                return cls(freq = freqs.EOM, count = in_months.count).apply(d, cal, last_bizday)
+
+        return self.apply(d, cal, roll_rule)
 
     @classmethod
-    def apply_rule(cls, d: date, cal: Calendar, roll_rule: BIZDAY_ROLL_RULE, comma_separated_rdates_str: str) -> date:
-        rdates = comma_separated_rdates_str.split(',')
-        for rdate_symbol in rdates:
+    def apply_rule(cls, d: date, cal: Calendar, roll_rule: BIZDAY_ROLL_RULE, comma_separated_rdates_str: str, roll_last_only: bool = False) -> date:
+        """
+        Applies the rdates left to right, rolling after each one; with roll_last_only, only the *B steps (so a '0B' still rolls) and the
+        result are rolled, e.g. '-1M,24C,0B,-3B' PRECEDING from 12/1/25: 11/1/25 (a Saturday) isn't rolled back to 10/31, so 24C gives 11/25
+        """
+        for rdate_symbol in comma_separated_rdates_str.split(','):
             rdate   = RDate(symbol = rdate_symbol)
-            d       = rdate.apply(d, cal, roll_rule)
-        return d
+            rolled  = not roll_last_only or rdate.freq is TENOR_FREQUENCY.BIZDAY
+            d       = rdate.apply(d, cal, roll_rule if rolled else BIZDAY_ROLL_RULE.NO_ROLL)
+        return roll_rule(d, cal) if roll_last_only else d
 
     def conversion_freq_multiplier(self, other_freq: TENOR_FREQUENCY) -> float:
         my_freq = self.freq

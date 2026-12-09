@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import deque
 from datetime import date, timedelta
 
+from core_10x.exec_control import CACHE_ONLY
 from core_10x.global_cache import cache
 from core_10x.traitable import RT, NamedTraitable, T, Traitable
 
@@ -115,7 +116,8 @@ class Calendar(NamedTraitable):
     @staticmethod
     @cache
     def none():
-        return Calendar(_replace = True, name = '__none__', non_working_days = [], description = 'Empty Calendar')
+        with CACHE_ONLY():  #-- in memory: _replace would look up the store, and needs one
+            return Calendar(_replace = True, name = '__none__', non_working_days = [], description = 'Empty Calendar')
 
     @classmethod
     def AND(cls, *calendars) -> Calendar:  # noqa: N802

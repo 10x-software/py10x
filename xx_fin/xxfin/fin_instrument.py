@@ -14,6 +14,7 @@ from xxfin.ir_rate_mkt_conventions import IRRateMktConventions
 from xxfin.ir_zero_rate_curve import ZeroRateCurve
 from xxfin.mkt_conventions import MktConventions
 from xxfin.pricing_context import PricingContext
+from xxfin.std_disc_curve import StdDiscCurve
 
 
 class FIN_AGGREGATOR(NamedCallable):
@@ -96,19 +97,17 @@ class FinInstrument(Traitable):
 
     def price_ccy(self, ccy: Ccy) -> float:
         pc              = PricingContext.current()
-        cross           = CcyCross(quote_ccy = ccy, base_ccy = self.denominated)
+        denom           = self.denominated
+        price           = self.price
+        if denom.name == ccy.name:
+            return price
+        cross           = CcyCross(quote_ccy = ccy, base_ccy = denom)
         fx_rate_object  = FxRate(cross_name = cross.cross)
         fx_rate         = fx_rate_object.rate(pc.pricing_date)
-        return self.price * fx_rate
+        return price * fx_rate
 
     def disc_curve_get(self) -> ZeroRateCurve:
-        pc = PricingContext.current()
-        return ZeroRateCurve.selected_class()(
-            mkt_name        = self.denominated.discounting_mkt_name,
-            provider_name   = pc.mkt_data_provider_name,
-            md_date         = pc.md_date,
-            snapshot        = pc.snapshot,
-        )
+        return StdDiscCurve(pc = PricingContext.current(), ccy = self.denominated).curve     ## the ccy's standard curve, shared
 
     def leaves_get(self) -> FinBasket:
         basket = FinBasket()
@@ -124,13 +123,16 @@ class FinInstrument(Traitable):
         ## denom (USD) -> rate (SOFR) -> Disc Curve -> disc_fact(pay_date)
         zrc         = self.disc_curve
         rate_curve  = zrc.payload
-        today       = pc.md_date
-        if pd == today:
-            return rate_curve.discount_factor(d, today)
+        ## the curve's own anchor, normally md_date; not pc.md_date, as the payload may be another day's curve (the P&L explain
+        ## sets the new day's curve payloads to the prev day's ones, i.e., pd = new on prev's curves)
+        anchor      = rate_curve.beginning_of_time_as_date() or pc.md_date
+        if pd == anchor:
+            return rate_curve.discount_factor(d, anchor)
 
-        ## "riding" the md_date curve: the fwd discount factor pd -> d, i.e., DF(md_date, d) / DF(md_date, pd);
-        ## not discount_factor(d, pd), which would re-apply the md_date zero rate to d over the shorter time from pd
-        return rate_curve.discount_factor_fwd(pd, d, today)
+        ## "riding" the anchor's curve: the fwd discount factor pd -> d, i.e., DF(anchor, d) / DF(anchor, pd);
+        ## not discount_factor(d, pd), which would re-apply the anchor's zero rate to d over the shorter time from pd
+        assert anchor < pd, f'{zrc}: curve anchored at {anchor}, after pricing_date {pd}'
+        return rate_curve.discount_factor_fwd(pd, d, anchor)
 
     #-- Last date of the instrument, i.e., nothing may change its price after that date
     def max_date(self) -> date:

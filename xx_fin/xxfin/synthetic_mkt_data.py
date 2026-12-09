@@ -4,6 +4,7 @@ import bisect
 from datetime import date
 from typing import Any
 
+from core_10x.trait_filter import f
 from core_10x.traitable import RT, M, T, Traitable
 from core_10x.xnone import XNone
 from xxcommon.rdate import RDate
@@ -58,6 +59,18 @@ class SyntheticMktData(SyntheticMktDataWithoutMas):
 
     def mkt_assembly_get(self) -> dict:
         return self.mkt_assembly_object.quotable_stubs_by_class
+
+    def existing_quotables(self, quotable_class, stubs: list) -> list:
+        """
+        [quotable_class.existing_instance(**stub, **self.md_basis) for stub in stubs], with the store read in ONE query: all of
+        quotable_class's quotables for this curve's market and day are loaded first, instead of an existence check and then a lazy
+        load per quotable (2 queries each).
+        Loaded with reload = False: a quotable already in memory (created in this process, or loaded before) is kept as it is.
+        A stub with no quotable still raises (existing_instance).
+        """
+        mkt_basis = self.md_basis
+        quotable_class.load_many(f(**mkt_basis), reload = False)
+        return [quotable_class.existing_instance(**stub, **mkt_basis) for stub in stubs]
 
 class TenorBasedSyntheticCurve(SyntheticMktData, mas_class = XNone):
     quotables_by_class: dict            = RT()

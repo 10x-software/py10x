@@ -38,10 +38,10 @@ data = (
         ccy                     = 'GBP',
         calendar                = 'GB|',
 
-        settle_offset           = RDate('2B'),
+        settle_offset           = RDate('0B'),      ## GBP SONIA OIS: no payment lag and a T+0 start (Strata's GBP-FIXED-1Y-SONIA-OIS)
         roll_rule_to_settle     = BIZDAY_ROLL_RULE.FOLLOWING,
         settlement_calendar     = 'GB|',
-        spot_offset             = RDate('2B'),
+        spot_offset             = RDate('0B'),
         fixing_offset           = RDate( '-1B'),
         roll_rule_for_fixing    = BIZDAY_ROLL_RULE.FOLLOWING,
         roll_rule               = BIZDAY_ROLL_RULE.MOD_FOLLOWING,
@@ -61,7 +61,7 @@ data = (
         fixed_leg_swap_tenor_frequency  = TENOR_FREQUENCY.YEAR
     ),
 
-    ## TODO: totally meaningless data just as a place holder for TONA; TO BE FIXED
+    ## TONA: as Strata's JPY-FIXED-1Y-TONAR-OIS (ACT/365F, 2-day payment and spot lags)
     dict(
         mkt_name            = 'TONA',
         ccy                 = 'JPY',
@@ -116,7 +116,7 @@ data = (
         fixed_leg_swap_compounding      = COMPOUNDING.SIMPLE,
         fixed_leg_swap_tenor_frequency  = TENOR_FREQUENCY.YEAR
     ),
-    ## TODO: check all the data below - placeholder for ESTR; TO BE FIXED
+    ## ESTR: as Strata's EUR-FIXED-1Y-ESTR-OIS (ACT/360, 2-day payment and spot lags; some desks pay with a 1-day lag)
     dict(
         mkt_name    = 'ESTR',
         ccy         = 'EUR',
@@ -125,7 +125,63 @@ data = (
         settle_offset           = RDate('2B'),
         roll_rule_to_settle     = BIZDAY_ROLL_RULE.FOLLOWING,
         settlement_calendar     = 'EUTA|',
-        spot_offset             = RDate('1B'),
+        spot_offset             = RDate('2B'),
+        fixing_offset           = RDate('-1B'),
+        roll_rule_for_fixing    = BIZDAY_ROLL_RULE.FOLLOWING,
+        roll_rule               = BIZDAY_ROLL_RULE.MOD_FOLLOWING,
+
+        dc_convention   = DAY_COUNT_CONVENTION.ACT360,
+        compounding     = COMPOUNDING.SIMPLE,
+
+        fixing_frequency = RDate('1B'),
+
+        #-- floating leg
+        tenor_frequency     = TENOR_FREQUENCY.YEAR,
+        fixing_convention   = FIXING_CONVENTION.IN_ARREARS,
+
+        #-- fixed leg
+        fixed_leg_swap_dc_convention    = DAY_COUNT_CONVENTION.ACT360,
+        fixed_leg_swap_compounding      = COMPOUNDING.SIMPLE,
+        fixed_leg_swap_tenor_frequency  = TENOR_FREQUENCY.YEAR
+    ),
+    ## SARON: as Strata's CHF-FIXED-1Y-SARON-OIS (ACT/360, 2-day payment and spot lags)
+    dict(
+        mkt_name    = 'SARON',
+        ccy         = 'CHF',
+        calendar    = 'SZ|',
+
+        settle_offset           = RDate('2B'),
+        roll_rule_to_settle     = BIZDAY_ROLL_RULE.FOLLOWING,
+        settlement_calendar     = 'SZ|',
+        spot_offset             = RDate('2B'),
+        fixing_offset           = RDate('-1B'),
+        roll_rule_for_fixing    = BIZDAY_ROLL_RULE.FOLLOWING,
+        roll_rule               = BIZDAY_ROLL_RULE.MOD_FOLLOWING,
+
+        dc_convention   = DAY_COUNT_CONVENTION.ACT360,
+        compounding     = COMPOUNDING.SIMPLE,
+
+        fixing_frequency = RDate('1B'),
+
+        #-- floating leg
+        tenor_frequency     = TENOR_FREQUENCY.YEAR,
+        fixing_convention   = FIXING_CONVENTION.IN_ARREARS,
+
+        #-- fixed leg
+        fixed_leg_swap_dc_convention    = DAY_COUNT_CONVENTION.ACT360,
+        fixed_leg_swap_compounding      = COMPOUNDING.SIMPLE,
+        fixed_leg_swap_tenor_frequency  = TENOR_FREQUENCY.YEAR
+    ),
+    ## AONIA, NZIONA: PLUGS for pricing, TO BE VERIFIED. ACT/365F, paid annually (at maturity under a year), Modified Following
+    dict(
+        mkt_name    = 'AONIA',
+        ccy         = 'AUD',
+        calendar    = 'AU|',
+
+        settle_offset           = RDate('2B'),      ## AFMA (Jun 2020): paid 2 bizdays after maturity
+        roll_rule_to_settle     = BIZDAY_ROLL_RULE.FOLLOWING,
+        settlement_calendar     = 'AU|',
+        spot_offset             = RDate('1B'),      ## AFMA: domestic swaps start the next bizday after dealing
         fixing_offset           = RDate('-1B'),
         roll_rule_for_fixing    = BIZDAY_ROLL_RULE.FOLLOWING,
         roll_rule               = BIZDAY_ROLL_RULE.MOD_FOLLOWING,
@@ -144,16 +200,15 @@ data = (
         fixed_leg_swap_compounding      = COMPOUNDING.SIMPLE,
         fixed_leg_swap_tenor_frequency  = TENOR_FREQUENCY.YEAR
     ),
-    ## TODO: check all the data below - placeholder for SARON; TO BE FIXED
     dict(
-        mkt_name    = 'SARON',
-        ccy         = 'CHF',
-        calendar    = 'SZ|',
+        mkt_name    = 'NZIONA',
+        ccy         = 'NZD',
+        calendar    = 'NZ|',                        ## Strata: Auckland and Wellington
 
-        settle_offset           = RDate('2B'),
+        settle_offset           = RDate('2B'),      ## 2 bizdays (NZFMA, as cited by Clarus)
         roll_rule_to_settle     = BIZDAY_ROLL_RULE.FOLLOWING,
-        settlement_calendar     = 'SZ|',
-        spot_offset             = RDate('1B'),
+        settlement_calendar     = 'NZ|',
+        spot_offset             = RDate('2B'),      ## UNVERIFIED
         fixing_offset           = RDate('-1B'),
         roll_rule_for_fixing    = BIZDAY_ROLL_RULE.FOLLOWING,
         roll_rule               = BIZDAY_ROLL_RULE.MOD_FOLLOWING,

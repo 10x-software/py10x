@@ -1,5 +1,5 @@
 from core_10x.traitable import RT, M, T
-from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate, date
+from xxcommon.rdate import BIZDAY_ROLL_RULE, TENOR_FREQUENCY, RDate, date
 
 from xxfin.ccy_cross import Ccy, CcyCross, FinCalendar
 from xxfin.ir_rate_mkt_conventions import DAY_COUNT_CONVENTION, IRRateMktConventions, SpotMktConventions
@@ -23,6 +23,7 @@ class FXMktConventions(SpotMktConventions):
     ccy: Ccy                                = M(T.RUNTIME)
     calendar: FinCalendar                   = M(T.RUNTIME)
     settlement_calendar: FinCalendar        = M(T.RUNTIME)
+    non_usd_calendar: FinCalendar           = RT()              // 'the spot (and any bizday tenor) counts its days on it'
 
     cross: CcyCross                         = RT()
     funding_ccy: Ccy                        = RT()
@@ -45,8 +46,24 @@ class FXMktConventions(SpotMktConventions):
     # def settlement_calendar_get(self) -> FinCalendar:
     #     return self.calendar
 
+    def non_usd_calendar_get(self) -> FinCalendar:  ## calendar of non-USD base and/or quote
+        cross   = self.cross
+        cals    = {ccy.bank_calendar for ccy in (cross.base_ccy, cross.quote_ccy) if ccy.name != 'USD'}
+        return FinCalendar.union(*cals) if len(cals) > 1 else cals.pop()
+
     def spot_date(self, start_date: date) -> date:
-        return self.spot_offset.apply(start_date, self.calendar, self.roll_rule)
+        return self.period_end_date(start_date, self.spot_offset)
+
+    def period_end_date(self, start_date: date, tenor: RDate) -> date:
+        """
+        A bizday tenor (the spot's too) counts its days on non_usd_calendar, then rolls to a day good on calendar (USD's too), e.g. GBP/USD
+        spot from Fri 10/10/25 is Tue 10/14: Mon 10/13 (Columbus Day) is a GBP bizday. Any other tenor applies on calendar, with the month-end
+        rule for M, Q, S and Y (RDate.apply_respecting_month_end)
+        """
+        if tenor.freq is TENOR_FREQUENCY.BIZDAY:
+            return RDate.roll_to_bizday(tenor.apply(start_date, self.non_usd_calendar, self.roll_rule), self.calendar, self.roll_rule)
+
+        return tenor.apply_respecting_month_end(start_date, self.calendar, self.roll_rule)
 
     def ccy_get(self) -> Ccy:
         return self.funding_ccy

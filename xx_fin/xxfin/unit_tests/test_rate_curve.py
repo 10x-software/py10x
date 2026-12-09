@@ -243,10 +243,10 @@ class TestRateCurve:
 
         # tenor           = RDate('1Y')
         # period_freq     = RDate('1Q')
-        period_cal          = FinCalendar.none
+        period_cal          = FinCalendar.none()
         period_roll_rule    = BIZDAY_ROLL_RULE.NO_ROLL
         pay_delay           = RDate('0C')
-        pay_calendar        = FinCalendar.none
+        pay_calendar        = FinCalendar.none()
         pay_roll_rule       = BIZDAY_ROLL_RULE.NO_ROLL
 
         for tenor in [ RDate('1Y'), RDate('5Y')]:
@@ -259,7 +259,7 @@ class TestRateCurve:
                                               pay_delay, pay_calendar, pay_roll_rule,
                                               ## add the rest of the defaults later
                                           )
-                        end         = tenor.apply(start, period_cal, period_roll_rule)
+                        end         = tenor.apply_no_roll(start)
                         full_dcf    = dc(start, end)
                         assert ann == pytest.approx(full_dcf)
 
@@ -267,7 +267,7 @@ class TestRateCurve:
 
     def test_swap_rate_simple(self):
         rc          = self.rc
-        cal         = FinCalendar.none
+        cal         = FinCalendar.none()
         roll_rule   = BIZDAY_ROLL_RULE.NO_ROLL
         prop        = PROPAGATE_DATES.FORWARD
         spot        = date(2019, 12, 3)
@@ -293,12 +293,12 @@ class TestRateCurve:
 
                     if not pay_delay.count:
                         #-- w/o the pay delay the float leg telescopes to df(spot) - df(end)
-                        end = tenor.apply(spot, cal, roll_rule)
+                        end = tenor.apply_no_roll(spot)
                         assert float_leg == pytest.approx(rc.discount_factor(spot) - rc.discount_factor(end), abs = 1.e-14)
 
     def test_swap_legs_for_period_dates(self):
         rc          = self.rc
-        cal         = FinCalendar.none
+        cal         = FinCalendar.none()
         roll_rule   = BIZDAY_ROLL_RULE.NO_ROLL
         spot        = date(2019, 12, 3)
         fixed_freq  = RDate('1Y')
@@ -340,9 +340,9 @@ class TestRateCurve:
             fixed_leg_swap_dc_convention    = DAY_COUNT_CONVENTION.ACT360,
             fixed_leg_swap_tenor_frequency  = TENOR_FREQUENCY.YEAR,
             tenor_frequency                 = swap_freq,
-            calendar                        = FinCalendar.none,
+            calendar                        = FinCalendar.none(),
             roll_rule                       = BIZDAY_ROLL_RULE.NO_ROLL,
-            settlement_calendar             = FinCalendar.none,
+            settlement_calendar             = FinCalendar.none(),
             roll_rule_to_settle             = BIZDAY_ROLL_RULE.NO_ROLL,
             settle_offset                   = pay_delay,
         )
