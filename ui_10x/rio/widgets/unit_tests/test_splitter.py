@@ -132,9 +132,12 @@ async def test_drag_follows_the_pointer() -> None:
         assert abs(dragged[0] - initial[0] - 150) <= 1, f'a 150px drag in 10 steps must move the handle 150px: {initial} then {dragged}'
 
 
-_TEXT_WIDTH = """(() => {
-    const row = document.querySelector('.rio-linear-container.rio-row').firstElementChild.firstElementChild;
-    return Math.round(row.children[0].querySelector('.rio-text').getBoundingClientRect().width);
+# The first pane's text, and the gutter its scroll container keeps for a vertical scroll bar (rio's scroll_x 'never' with
+# scroll_y 'auto' makes it stable): none where scroll bars overlay the content, as on macOS, some 15px on Linux and Windows.
+_CONTENT_WIDTH = """(() => {
+    const pane      = document.querySelector('.rio-linear-container.rio-row').firstElementChild.firstElementChild.children[0];
+    const scroller  = pane.querySelector('.rio-scroll-container').firstElementChild;
+    return Math.round(pane.querySelector('.rio-text').getBoundingClientRect().width + scroller.offsetWidth - scroller.clientWidth);
 })()"""
 
 
@@ -146,7 +149,7 @@ async def test_zero_proportion_takes_its_content_size() -> None:
         await asyncio.sleep(1.2)
         first                   = (await client.execute_js(_MEASURE))[0]
         pane_a, handle, pane_b  = first['kids']
-        assert abs(pane_a - _PANE_MARGIN_PX - await client.execute_js(_TEXT_WIDTH)) <= 1, f'not the width of its text: {first}'
+        assert abs(pane_a - _PANE_MARGIN_PX - await client.execute_js(_CONTENT_WIDTH)) <= 1, f'not the width of its content: {first}'
         assert pane_a + handle + pane_b == first['row']
 
         page = client.playwright_page
