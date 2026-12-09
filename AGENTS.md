@@ -142,6 +142,23 @@ Rules agents must **not** violate:
 - **CI install:** test jobs use `./xx-build init --mode ci-release --locked`; release workflows `uv pip install -e . --all-extras --requirements pyproject.toml`; tag triggers exclude `*_yanked`.
 - **Promotion tests:** `test_xx_utils.py`, `test_xx_plan.py`, `test_xx_promote.py`, `test_xx_promote_e2e.py`, `test_xx_tooling_guards.py`.
 
+---
+
+## 8. Contributors who are not code owners
+
+These rules apply only when the user is not a code owner in [`.github/CODEOWNERS`](.github/CODEOWNERS)
+(`gh api user -q .login`); owners are exempt.
+
+- **Simplicity and correctness first:** make the simplest change that is correct, and report framework issues rather
+  than fixing them.
+- **Framework is owner-only:** don't change `core_10x/`, `cxx10x/`, `infra_10x/`, `dev_10x/`, `ui_10x/` or test
+  isolation/fixtures, and don't work around them in domain code: for a framework bug or design problem, stop and write
+  a minimal repro and an issue draft for the owners. An unavoidable workaround stays a few lines in domain code, marked
+  `TODO` with the issue link.
+- **No performance work unless asked**, anywhere — `xx_fin/` and `xxcommon/` included: no caches, memoization, batch
+  loading or narrowed ranges. If something is slow, measure it and report the numbers.
+- **Run the whole suite before committing** (`uv run pytest` from the root) and never leave a test failing.
+
 ## Claude Code cloud specific instructions
 
 When `as-dev` is on `PATH`, the environment was set up by [`scripts/cloud_setup.sh`](scripts/cloud_setup.sh): the
