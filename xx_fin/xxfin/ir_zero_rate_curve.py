@@ -20,6 +20,7 @@ class ZeroRateCurve(TenorBasedSyntheticCurve, SelectableTraitableClass, mas_clas
 
     def quotables_by_class_get(self) -> dict:
         today           = self.md_date
+        mkt_basis       = self.md_basis
         mao             = self.mkt_assembly_object
 
         #-- keyed by the date of the curve point each quotable solves for (its pay_date): a deposit's end date
@@ -28,8 +29,8 @@ class ZeroRateCurve(TenorBasedSyntheticCurve, SelectableTraitableClass, mas_clas
         for quotable_class, data_definition in mao.quotable_stubs_by_class.items():
             quotable_by_date        = {}
             result[quotable_class]  = quotable_by_date
-            stubs = list(mao.create_quotable_stubs(quotable_class, data_definition, today))
-            for quotable in self.existing_quotables(quotable_class, stubs):     ## one store query per class
+            for stub in mao.create_quotable_stubs(quotable_class, data_definition, today):
+                quotable                            = quotable_class.existing_instance(**stub, **mkt_basis)
                 quotable_by_date[quotable.pay_date] = quotable
 
         return result

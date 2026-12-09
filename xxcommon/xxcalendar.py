@@ -113,11 +113,11 @@ class Calendar(NamedTraitable):
 
     _non_working_days: set  = RT()
 
-    @staticmethod
+    @classmethod
     @cache
-    def none():
-        with CACHE_ONLY():  #-- in memory: _replace would look up the store, and needs one
-            return Calendar(_replace = True, name = '__none__', non_working_days = [], description = 'Empty Calendar')
+    def none(cls):
+        with CACHE_ONLY():
+            return cls(_replace = True, name = '__none__', non_working_days = [], description = 'Empty Calendar')
 
     @classmethod
     def AND(cls, *calendars) -> Calendar:  # noqa: N802

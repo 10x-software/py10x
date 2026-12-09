@@ -31,6 +31,7 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
         mc              = self.mkt_conventions
         spot_date       = mc.spot_date(today)
 
+        mkt_basis   = self.md_basis
         mao         = self.mkt_assembly_object
 
         spot_data_definition = mao.quotable_stubs_by_class.get(FXSpotQuotable)
@@ -38,7 +39,7 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
             raise AssertionError(f'Spot FX rate quote must be present to build an FX forward curve for {self.mkt_name}')
 
         quotables                   = {}
-        (spot_quotable,)            = self.existing_quotables(FXSpotQuotable, [{}])
+        spot_quotable               = FXSpotQuotable.existing_instance(**mkt_basis)
         quotables[FXSpotQuotable]   = {spot_date: spot_quotable}
 
         fwd_data_definition             = mao.quotable_stubs_by_class.get(FXForwardQuotable)
@@ -59,10 +60,7 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
                 if overnight:
                     continue
                 raise AssertionError(f'{self.mkt_name} >>> {tenor.symbol()} <<< forward specification conflicts with spot rate')   ## TODO: may check before raising if the conflicting rate value is diff from the spot rate
-            stubs.append(stub)
-            dates.append(d)
-
-        for d, quotable in zip(dates, self.existing_quotables(FXForwardQuotable, stubs), strict = True):     ## one store query
+            quotable = FXForwardQuotable.existing_instance(**stub, **mkt_basis)
             # tenor = quotable.tenor
             # start_date = today if tenor.symbol() == '1B' else spot_date
             # d = tenor.apply(start_date, cal, roll_rule)

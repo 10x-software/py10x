@@ -14,7 +14,6 @@ from xxfin.ir_rate_mkt_conventions import IRRateMktConventions
 from xxfin.ir_zero_rate_curve import ZeroRateCurve
 from xxfin.mkt_conventions import MktConventions
 from xxfin.pricing_context import PricingContext
-from xxfin.std_disc_curve import StdDiscCurve
 
 
 class FIN_AGGREGATOR(NamedCallable):
@@ -107,7 +106,13 @@ class FinInstrument(Traitable):
         return price * fx_rate
 
     def disc_curve_get(self) -> ZeroRateCurve:
-        return StdDiscCurve(pc = PricingContext.current(), ccy = self.denominated).curve     ## the ccy's standard curve, shared
+        pc = PricingContext.current()
+        return ZeroRateCurve.selected_class()(
+            mkt_name        = self.denominated.discounting_mkt_name,
+            provider_name   = pc.mkt_data_provider_name,
+            md_date         = pc.md_date,
+            snapshot        = pc.snapshot,
+        )
 
     def leaves_get(self) -> FinBasket:
         basket = FinBasket()
