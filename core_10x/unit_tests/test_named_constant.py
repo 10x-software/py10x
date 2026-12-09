@@ -98,6 +98,22 @@ def test_enum_and_enum_bits_operations():
     assert Permissions.from_any_xstr(()).value == none_const.value
 
 
+class Flags(EnumBits):
+    A = ()
+    B = ()
+
+
+def test_enum_bits_none_round_trip():
+    assert Flags.deserialize(Flags.NONE.serialize(True)).value == Flags.NONE.value
+    assert Flags.from_str('NONE') is Flags.NONE
+
+
+def test_enum_bits_none_is_reserved():
+    with pytest.raises(ValueError):
+        class Bad(EnumBits):
+            NONE = ()
+
+
 def test_same_name_of_unrelated_classes_is_not_equal():
     class Color(NamedConstant):
         RED = ()

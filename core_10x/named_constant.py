@@ -320,6 +320,9 @@ class EnumBits(NamedConstant):
     def __init_subclass__(cls, **kwargs):
         cls.s_last_flag = cls.s_last_flag
         super().__init_subclass__(**kwargs)
+        if NO_FLAGS_TAG in cls.s_dir:
+            raise ValueError(f'{cls}.{NO_FLAGS_TAG} is reserved for no bits set')
+
         setattr(cls, NO_FLAGS_TAG, cls(name = NO_FLAGS_TAG, value = 0x0))
         cls.s_defined_in.setdefault(NO_FLAGS_TAG, cls)
 
@@ -379,7 +382,7 @@ class EnumBits(NamedConstant):
 
     @classmethod
     def from_str(cls, s: str) -> EnumBits:
-        if not s:
+        if not s or s == NO_FLAGS_TAG:
             return getattr(cls, NO_FLAGS_TAG)
 
         found = cls.s_dir.get(s)
