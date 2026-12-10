@@ -4,7 +4,7 @@ import bisect
 from datetime import date
 from typing import Any
 
-from core_10x.traitable import RT, M, T, Traitable
+from core_10x.traitable import RC, RT, M, T, Traitable
 from core_10x.xnone import XNone
 from xxcommon.rdate import RDate
 
@@ -37,6 +37,13 @@ class MktAssembly(Traitable):
 
 class SyntheticMktDataWithoutMas(MktDataBasis):
     payload: Any    = T()
+
+    def md_source_name_set(self, trait, value: str) -> RC:
+        self.raw_set_value('md_origin_name', value).throw()     #-- raw: md_origin_name is believed to have no setter of its own
+        return self.raw_set_trait_value(trait, value)
+
+    def md_basis_source_name(self) -> str:
+        return self.md_origin_name
 
 class SyntheticMktData(SyntheticMktDataWithoutMas):
     s_mas_class = None

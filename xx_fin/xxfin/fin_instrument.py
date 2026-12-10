@@ -109,7 +109,7 @@ class FinInstrument(Traitable):
         pc = PricingContext.current()
         return ZeroRateCurve.selected_class()(
             mkt_name        = self.denominated.discounting_mkt_name,
-            provider_name   = pc.mkt_data_provider_name,
+            md_source_name  = pc.md_source_name,
             md_date         = pc.md_date,
             snapshot        = pc.snapshot,
         )

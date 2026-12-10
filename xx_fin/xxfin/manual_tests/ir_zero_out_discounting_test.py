@@ -12,7 +12,7 @@ def kill_discounting(ccy: Ccy):
     pc  = PricingContext.current()
     zrc = ZeroRateCurve(
         md_date         = pc.md_date,
-        provider_name   = pc.mkt_data_provider_name,
+        md_source_name  = pc.md_source_name,
         snapshot        = pc.snapshot,
         mkt_name        = ccy.discounting_mkt_name,
     )
@@ -27,7 +27,7 @@ def discount_curve_mult_shift(ccy: Ccy, multiplier: float) -> dict:
     pc  = PricingContext.current()
     zrc = ZeroRateCurve(
         md_date         = pc.md_date,
-        provider_name   = pc.mkt_data_provider_name,
+        md_source_name  = pc.md_source_name,
         snapshot        = pc.snapshot,
         mkt_name        = ccy.discounting_mkt_name,
     )

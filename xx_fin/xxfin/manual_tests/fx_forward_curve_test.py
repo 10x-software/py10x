@@ -16,16 +16,16 @@ if __name__ == '__main__':
 
     pc = PricingContext.current()
 
-    provider    = pc.mkt_data_provider_name
-    md_date     = pc.md_date
-    snapshot    = pc.snapshot
+    md_source_name  = pc.md_source_name
+    md_date         = pc.md_date
+    snapshot        = pc.snapshot
 
     eps = 1.e-10
 
-    pc          = PricingContext.current()
-    provider    = pc.mkt_data_provider_name
-    md_date     = pc.md_date
-    snapshot    = pc.snapshot
+    pc              = PricingContext.current()
+    md_source_name  = pc.md_source_name
+    md_date         = pc.md_date
+    snapshot        = pc.snapshot
 
     fxmas = FxForwardCurveMas.s_data_per_market
 
@@ -41,7 +41,7 @@ if __name__ == '__main__':
         dates       = []
         rates       = []
         rdates      = []
-        spotrate    = FXSpotQuotable(mkt_name = cross, provider_name = provider, md_date = md_date, snapshot = snapshot).quote
+        spotrate    = FXSpotQuotable(mkt_name = cross, md_source_name = md_source_name, md_date = md_date, snapshot = snapshot).quote
         dates.append(spotdate)
         rates.append(spotrate)
         rdates.append('spot')
@@ -50,7 +50,7 @@ if __name__ == '__main__':
         for rd in rdates:
             d = rd.apply(spotdate, cal, roll) if rd.symbol() != '1B' else rd.apply(md_date, cal, roll)
             dates.append(d)
-            r = FXForwardQuotable(mkt_name = cross, tenor = rd, provider_name = provider, md_date = md_date,
+            r = FXForwardQuotable(mkt_name = cross, tenor = rd, md_source_name = md_source_name, md_date = md_date,
                                   snapshot = snapshot).quote
             rates.append(r)
             print(f'{cross} - {rd}/{d} - quoted: {r}')
@@ -62,7 +62,7 @@ if __name__ == '__main__':
     print('\ntesting ==== FXForwardCurveSimple ====\n')
     for cross, (rdates, dates, rates) in quotes.items():
         fxc_object  = FXForwardCurveSimple(
-            provider_name   = provider,
+            md_source_name  = md_source_name,
             md_date         = md_date,
             snapshot        = snapshot,
             mkt_name        = cross
@@ -78,7 +78,7 @@ if __name__ == '__main__':
     print('\ntesting ==== FXForwardCurve ====\n')
     for cross, (rdates, dates, rates) in quotes.items():
         fxc_object  = FXForwardCurve(
-            provider_name   = provider,
+            md_source_name  = md_source_name,
             md_date         = md_date,
             snapshot        = snapshot,
             mkt_name        = cross

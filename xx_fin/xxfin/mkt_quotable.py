@@ -9,9 +9,11 @@ from core_10x.exec_control import BTP, BoundTrait, GraphDeps
 from core_10x.rc import RC_TRUE
 from core_10x.trait_filter import f
 from core_10x.traitable import Bundle
+from core_10x.xnone import XNone
 from xxcommon.curve import DateCurve
 from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
 
+from xxfin.md_source import MdSource
 from xxfin.mkt_data_basis import RC, RT, M, MktDataBasis, T
 
 if TYPE_CHECKING:
@@ -27,6 +29,15 @@ class MktQuotable(MktDataBasis):
 
     def pay_date_get(self) -> date:
         return self.mkt_conventions.pay_date(self.end_date)
+
+    def md_origin_name_get(self) -> str:
+        return MdSource.existing_instance(name = self.md_source_name).provider_name(type(self), self.mkt_name)
+
+    def md_source_name_get(self) -> str:
+        return XNone    #-- many sources may route to one provider
+
+    def md_basis_source_name(self) -> str:
+        raise AssertionError(f'{self.__class__}: a quote has no source to hand on (many sources may route to its provider)')
 
     s_leaf_trait_names = set()
     def __init_subclass__(cls, leaf_traits: tuple = None, inherit_leaf_traits = True, **kwargs):
@@ -88,7 +99,9 @@ class QuotableOverride(Bundle, MktDataBasis):
 
     @staticmethod
     def id_values(quotable: MktQuotable):
-        return {t.name: quotable.get_value(t.name) for t in type(quotable).traits(flags_on = T.ID)}
+        """The values of the quote's ID: ID_LIKE traits are left out, they are not in it."""
+        id_like = T.ID_LIKE.value()
+        return {t.name: quotable.get_value(t.name) for t in type(quotable).traits(flags_on = T.ID) if t.flags & id_like != id_like}
 
     @classmethod
     def find(cls, quotable: MktQuotable):

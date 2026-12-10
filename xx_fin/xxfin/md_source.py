@@ -68,7 +68,7 @@ class MdReaderRelTable(MdReader):
     table_name: str                 = T()
     ticker_column: str              = T()
     date_column: str                = T()
-    snapshot_column: str            = T()   #-- if empty, the table has no snapshot column
+    snapshot_column: str            = T()   // 'if empty, the table has no snapshot column'
     column_by_field: dict           = T()   // "{vendor field -> column} where they differ, e.g. {'PX_LAST': 'px_last'}"
 
     def fetch(self, ticker: str, md_date: date, snapshot_value = None) -> dict:
@@ -105,12 +105,14 @@ class MdReaderRelTable(MdReader):
 
 
 class MdSnapshot(NamedTraitable):
-    #-- ours: quotes and contexts hold its name; each provider gives it a value of its own (MdProvider.snapshots)
+    """Ours: quotes and contexts hold its name; each provider gives it a value of its own (MdProvider.snapshots)."""
+
     ingested: bool = T(True)    // 'False if no provider serves it, e.g. MANUAL: its quotes are simply missing when ingesting'
 
 
 class MdProvider(NamedTraitable):
-    #-- quotes hold its name; it contains the vendor's name, e.g. BBG for Bloomberg
+    """Quotes hold its name; it contains the vendor's name, e.g. BBG for Bloomberg."""
+
     adapter_base: type[MdAdapter]   = T(T.NOT_EMPTY)                // "the vendor's base, e.g. BbgMdAdapter"
     reader: MdReader                = T(T.EMBEDDED | T.NOT_EMPTY)   // 'how the source is reached, e.g. MdReaderRelTable'
     snapshots: dict                 = T()                           // 'known snapshots {name -> value}'
@@ -126,7 +128,7 @@ class MdProvider(NamedTraitable):
         assert snapshot in self.snapshots, f'{self.name}: no value for the snapshot {snapshot}'
         snapshot_value  = self.snapshots[snapshot]
         adapter         = self.adapter_base.adapter_class(type(q))
-        records         = {}
+        records         = dict()
         missing         = []
         for ticker, reader_snapshot_value in adapter.tickers(q, md_date, snapshot_value):
             record = self.reader.fetch(ticker, md_date, reader_snapshot_value)
@@ -143,7 +145,11 @@ class MdProvider(NamedTraitable):
 
 
 class MdSource(NamedTraitable):
-    #-- a market data universe: which provider serves which quote; it holds provider names, so a fixed set such as XX_DEV needs no provider record
+    """
+    A market data universe: which provider serves which quote.
+    It holds provider names, so a fixed set such as XX_DEV needs no provider record.
+    """
+
     default_provider: str      = T(T.NOT_EMPTY)    // 'serves every quote the dicts below do not cover'
     provider_by_class: dict    = T()               // '{MktQuotable subclass -> provider name}'
     provider_by_mkt: dict      = T()               // '{mkt_name -> provider name}'

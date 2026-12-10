@@ -5,14 +5,14 @@ from datetime import date
 from core_10x.traitable import RC, RT, M, T, Traitable
 
 from xxfin.mkt_conventions import MktConventions
-from xxfin.snapshot import SNAPSHOT
 
 
 class MktDataBasis(Traitable):
-    provider_name: str              = T(T.ID | T.NOT_EMPTY) // 'Mkt Data Provider Name, e.g., BBG'  #-- using Enum seems not ideal due to extensions
-    mkt_name: str                   = T(T.ID | T.NOT_EMPTY) // 'Unique Market Name, e.g., SOFR'
-    md_date: date                   = T(T.ID | T.NOT_EMPTY) // 'Mkt Data Date'
-    snapshot: SNAPSHOT              = T(T.ID | T.NOT_EMPTY, default = SNAPSHOT.CLOSE) // 'Mkt Data Date time snapshot, most often symbolic'
+    md_source_name: str     = RT(T.ID_LIKE)         // 'an MdSource name: an input to md_origin_name, never stored'
+    md_origin_name: str     = T(T.ID | T.NOT_EMPTY) // 'where the data comes from: a provider name for a quote, a source name for a curve'
+    mkt_name: str           = T(T.ID | T.NOT_EMPTY) // 'Unique Market Name, e.g., SOFR'
+    md_date: date           = T(T.ID | T.NOT_EMPTY) // 'Mkt Data Date'
+    snapshot: str           = T(T.ID | T.NOT_EMPTY, default = 'CLOSE') // 'an MdSnapshot name, e.g. CLOSE'
 
     md_basis: dict                  = RT()
 
@@ -27,7 +27,11 @@ class MktDataBasis(Traitable):
         return dict(
             mkt_name        = self.mkt_name,
             md_date         = self.md_date,
-            provider_name   = self.provider_name,
+            md_source_name  = self.md_basis_source_name(),
             snapshot        = self.snapshot
         )
+
+    def md_basis_source_name(self) -> str:
+        """The source this object hands on to what it builds."""
+        raise NotImplementedError(f'{self.__class__}: hands on no source')
 

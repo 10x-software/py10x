@@ -19,7 +19,8 @@ class FakeQuotable:
 
 
 class ColumnPerSnapshotMdAdapter(MdAdapter):
-    #-- case (b): one row, a column per snapshot; fill picks the column
+    """Case (b): one row, a column per snapshot; fill picks the column."""
+
     @classmethod
     def adapter_class(cls, quotable_cls):
         return cls
@@ -34,7 +35,8 @@ class ColumnPerSnapshotMdAdapter(MdAdapter):
 
 
 class SnapshotColumnMdAdapter(MdAdapter):
-    #-- case (c): a snapshot column, a row per snapshot; the value goes to the reader
+    """Case (c): a snapshot column, a row per snapshot; the value goes to the reader."""
+
     @classmethod
     def adapter_class(cls, quotable_cls):
         return cls
@@ -114,8 +116,8 @@ def test_ingest_a_ticker_per_snapshot(md_db, md_date, snapshot, quote):
     provider    = MdProvider(
         name            = 'Test BBG Table',
         adapter_base    = BbgMdAdapter,
-        reader          = reader('bbg', column_by_field = {'PX_LAST': 'px_last'}),
-        snapshots       = {'CLOSE': None, 'LDN_CLOSE': 'CMPL'},
+        reader          = reader('bbg', column_by_field = dict(PX_LAST = 'px_last')),
+        snapshots       = dict(CLOSE = None, LDN_CLOSE = 'CMPL'),
         _update         = True,
     )
     q           = sofr_5y()
@@ -128,8 +130,8 @@ def test_ingest_a_column_per_snapshot(md_db, md_date, snapshot, quote):
     provider    = MdProvider(
         name            = 'Test Columns Table',
         adapter_base    = ColumnPerSnapshotMdAdapter,
-        reader          = reader('cols', column_by_field = {'PX_CLOSE': 'px_close', 'PX_LDN': 'px_ldn'}),
-        snapshots       = {'CLOSE': 'PX_CLOSE', 'LDN_CLOSE': 'PX_LDN'},
+        reader          = reader('cols', column_by_field = dict(PX_CLOSE = 'px_close', PX_LDN = 'px_ldn')),
+        snapshots       = dict(CLOSE = 'PX_CLOSE', LDN_CLOSE = 'PX_LDN'),
         _update         = True,
     )
     q           = sofr_5y()
@@ -142,8 +144,8 @@ def test_ingest_a_snapshot_column(md_db, md_date, snapshot, quote):
     provider    = MdProvider(
         name            = 'Test Snapshot Column Table',
         adapter_base    = SnapshotColumnMdAdapter,
-        reader          = reader('snaps', snapshot_column = 'snap', column_by_field = {'PX_LAST': 'px_last'}),
-        snapshots       = {'CLOSE': '16:00', 'LDN_CLOSE': '11:00'},
+        reader          = reader('snaps', snapshot_column = 'snap', column_by_field = dict(PX_LAST = 'px_last')),
+        snapshots       = dict(CLOSE = '16:00', LDN_CLOSE = '11:00'),
         _update         = True,
     )
     q           = sofr_5y()
@@ -160,8 +162,8 @@ def bbg_provider() -> MdProvider:
     return MdProvider(
         name            = 'Test BBG Table',
         adapter_base    = BbgMdAdapter,
-        reader          = reader('bbg', column_by_field = {'PX_LAST': 'px_last'}),
-        snapshots       = {'CLOSE': None},
+        reader          = reader('bbg', column_by_field = dict(PX_LAST = 'px_last')),
+        snapshots       = dict(CLOSE = None),
         _update         = True,
     )
 
@@ -206,7 +208,7 @@ def test_provider_name_by_mkt_then_class_then_default():
         name                = 'Test Source',
         default_provider    = 'Main',
         provider_by_class   = {IRSwapQuotable: 'Swaps'},
-        provider_by_mkt     = {'SONIA': 'London'},
+        provider_by_mkt     = dict(SONIA = 'London'),
         _update             = True,
     )
     assert source.provider_name(IRSwapQuotable, 'SONIA') == 'London'

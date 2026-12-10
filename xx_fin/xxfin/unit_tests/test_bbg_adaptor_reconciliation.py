@@ -8,7 +8,7 @@ xxfin/dev_data_helpers/bbg_dev_connector_create.py.
 
 Walks every (MktQuotablesScope, PricingContext, quotable_class, stub) combination for provider
 'XX_DEV' and, for each one that already has an XX_DEV quote, fills a fresh quotable (a brand new,
-never-saved instance under a random provider_name) via the real BBG adaptor's ticker()/fill() and
+never-saved instance under a random md_origin_name) via the real BBG adaptor's ticker()/fill() and
 asserts it exactly matches the XX_DEV value. Runs twice, parametrized over 'dev'/'live' - the 'live'
 run is skipped when xbbg/blpapi aren't installed, and hard-fails instead under XX_TEST_STRICT=1
 (core_10x.testlib.strict.need), matching py10x's own convention for provisioning-dependent tests.
@@ -76,7 +76,7 @@ def bbg_connector_mode(request, monkeypatch):
 
 
 def test_bbg_adaptor_reproduces_dev_data_quotes(bbg_connector_mode):
-    pcs = PricingContext.load_many(f(mkt_data_provider_name = 'XX_DEV'))
+    pcs = PricingContext.load_many(f(md_source_name = 'XX_DEV'))
     assert len(pcs) > 1
 
     quotable_scopes = MktQuotablesScope.load_many()
@@ -95,7 +95,7 @@ def test_bbg_adaptor_reproduces_dev_data_quotes(bbg_connector_mode):
                     continue
                 assert not np.isnan(dev_q.quote)
 
-                test_q = q_cls(**q_id_traits | {'provider_name': test_provider_name})
+                test_q = q_cls(**q_id_traits | {'md_origin_name': test_provider_name})
                 assert test_q.get_revision() == 0
                 assert test_q.quote is XNone
 
@@ -110,12 +110,12 @@ def test_bbg_adaptor_reproduces_dev_data_quotes(bbg_connector_mode):
 
     for cls in found_classes:
         # FX spots have several EXPECTED_MISSING dates; floor is below IR/FX-forward totals.
-        assert cls.collection().count(f(provider_name = test_provider_name)) > 3
+        assert cls.collection().count(f(md_origin_name = test_provider_name)) > 3
 
         for pc in pcs:
             md_date = pc.md_date
-            n       = cls.collection().count(f(provider_name = test_provider_name, md_date = md_date, trait_dir = cls.s_dir))
-            m       = cls.collection().count(f(provider_name = 'XX_DEV', md_date = md_date, trait_dir = cls.s_dir))
+            n       = cls.collection().count(f(md_origin_name = test_provider_name, md_date = md_date, trait_dir = cls.s_dir))
+            m       = cls.collection().count(f(md_origin_name = 'XX_DEV', md_date = md_date, trait_dir = cls.s_dir))
             assert n + EXPECTED_EXTRAS.get((str(md_date), cls), 0) == m
             if m > 0:
                 assert n > 0

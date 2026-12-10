@@ -6,7 +6,6 @@ from core_10x.named_constant import Enum
 from core_10x.rc import RC
 from core_10x.traitable import RT, T, Traitable
 
-from xxfin.snapshot import SNAPSHOT
 from xxfin.xxfin_env_vars import XXFinEnvVars
 
 
@@ -21,9 +20,9 @@ class SimplePricingContext(Traitable):
     """
     pricing_mode: PRICING_MODE  = T(PRICING_MODE.PRICING)
 
-    mkt_data_provider_name: str = T(T.NOT_EMPTY)       // 'Mkt Data Provider Name, e.g., BBG'
+    md_source_name: str         = T(T.NOT_EMPTY)       // 'an MdSource name, e.g. XX_DEV'
     md_date: date               = T(T.NOT_EMPTY)       // 'Mkt Data Date'
-    snapshot: SNAPSHOT          = T(SNAPSHOT.CLOSE)    // 'Mkt Data Date time snapshot, most often symbolic'
+    snapshot: str               = T('CLOSE')           // 'an MdSnapshot name, e.g. CLOSE'
     pricing_date: date          = RT()                 // 'the date present values are taken to; md_date by default (not part of md_basis: the mkt data is the same)'
     fixings_date: date          = RT()                 // 'fixings are actual up to this date (incl.), projected from the fwd curves in effect after it; md_date by default'
 
@@ -50,7 +49,7 @@ class SimplePricingContext(Traitable):
 
     def md_basis_get(self) -> dict:
         return dict(
-            provider_name   = self.mkt_data_provider_name,
+            md_source_name  = self.md_source_name,
             md_date         = self.md_date,
             snapshot        = self.snapshot,
         )

@@ -32,10 +32,10 @@ if __name__ == '__main__':
 
 
     if TEST_QTD_RATE or TEST_RATE_Q:
-        pc          = PricingContext.current()
-        provider    = pc.mkt_data_provider_name
-        md_date     = pc.md_date
-        snapshot    = pc.snapshot
+        pc              = PricingContext.current()
+        md_source_name  = pc.md_source_name
+        md_date         = pc.md_date
+        snapshot        = pc.snapshot
 
         fxmas = FxForwardCurveMas.s_data_per_market
 
@@ -52,7 +52,7 @@ if __name__ == '__main__':
             rates  = []
             rdates = []
             if SPOT:
-                spotrate = FXSpotQuotable(mkt_name = cross, provider_name = provider, md_date = md_date, snapshot = snapshot).quote
+                spotrate = FXSpotQuotable(mkt_name = cross, md_source_name = md_source_name, md_date = md_date, snapshot = snapshot).quote
                 dates.append(spotdate)
                 rates.append(spotrate)
                 rdates.append('spot')
@@ -62,7 +62,7 @@ if __name__ == '__main__':
                 for rd in rdates:
                     d = rd.apply(spotdate, cal, roll) if rd.symbol() != '1B' else rd.apply(md_date, cal, roll)
                     dates.append(d)
-                    r = FXForwardQuotable(mkt_name = cross, tenor = rd, provider_name = provider, md_date = md_date, snapshot = snapshot).quote
+                    r = FXForwardQuotable(mkt_name = cross, tenor = rd, md_source_name = md_source_name, md_date = md_date, snapshot = snapshot).quote
                     rates.append(r)
                     print(f'{cross} - {rd}/{d} - quoted: {r}')
                 if SPOT:
@@ -76,7 +76,7 @@ if __name__ == '__main__':
         print('\ntesting ==== FxRate.quoted_cross_rate() ====\n')
         for cross, (rdates, dates, rates ) in quotes.items():
             for rd, d, r in zip(rdates, dates, rates):
-                calc = FxRate.quoted_cross_rate(CcyCross.existing_instance(cross = cross), d, provider, md_date, snapshot)
+                calc = FxRate.quoted_cross_rate(CcyCross.existing_instance(cross = cross), d, md_source_name, md_date, snapshot)
                 print(f'{cross} - {rd}/{d} - quoted: {r}, single_cross_rate calc: {calc}')
                 assert abs(r - calc) < eps
 

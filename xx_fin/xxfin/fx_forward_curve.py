@@ -133,14 +133,14 @@ class FXFundedDiscRateCurve(SyntheticMktDataWithoutMas):
         LOGIC:
         ccy_disc_curve.update(d, rate_from_accrual(funding_curve.accrual(d) * FX(d)/FX(today)))     ## assuming the cross = fccy/ccy
         """
-        provider_name   = self.provider_name
+        md_source_name  = self.md_basis_source_name()
         today           = self.md_date
         snapshot        = self.snapshot
 
         #-- 1) FX Forward Curve Simple
         fx_fwd_curve_object = FXForwardCurveSimple(
             mkt_name        = self.mkt_conventions.mkt_name,
-            provider_name   = provider_name,
+            md_source_name  = md_source_name,
             md_date         = today,
             snapshot        = snapshot
         )
@@ -149,7 +149,7 @@ class FXFundedDiscRateCurve(SyntheticMktDataWithoutMas):
         #-- 2) Funding Zero Rate Curve
         funding_curve_object    = ZeroRateCurve.selected_class()(
             mkt_name        = self.mkt_conventions.funding_rate_mkt_name,
-            provider_name   = provider_name,
+            md_source_name  = md_source_name,
             md_date         = today,
             snapshot        = snapshot
         )
@@ -190,7 +190,7 @@ class FXForwardCurve(SyntheticMktDataWithoutMas):
 
     def funding_disc_curve_get(self) -> ZeroRateCurve:
         zrc = ZeroRateCurve.selected_class()(
-            provider_name   = self.provider_name,
+            md_source_name  = self.md_basis_source_name(),
             mkt_name        = self.mkt_conventions.funding_rate_mkt_name,
             md_date         = self.md_date,
             snapshot        = self.snapshot,
@@ -200,7 +200,7 @@ class FXForwardCurve(SyntheticMktDataWithoutMas):
 
     def ccy_disc_curve_get(self) -> FXFundedDiscRateCurve:
         res = FXFundedDiscRateCurve(
-            provider_name           = self.provider_name,
+            md_source_name          = self.md_basis_source_name(),
             md_date                 = self.md_date,
             snapshot                = self.snapshot,
             mkt_name                = self.mkt_name,
@@ -233,7 +233,7 @@ class FXForwardCurve(SyntheticMktDataWithoutMas):
 
     def now_rate_get(self) -> float:
         fx_fwd_curve = FXForwardCurveSimple(
-            provider_name   = self.provider_name,
+            md_source_name  = self.md_basis_source_name(),
             mkt_name        = self.mkt_conventions.mkt_name,
             md_date         = self.md_date,
             snapshot        = self.snapshot,

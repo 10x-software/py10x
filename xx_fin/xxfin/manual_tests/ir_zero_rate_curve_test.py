@@ -2,28 +2,27 @@ if __name__ == '__main__':
     from datetime import date
 
     from xxfin.ir_zero_rate_curve import ZeroRateCurve
-    from xxfin.snapshot import SNAPSHOT
 
     sofr = dict(
-        provider_name   = 'XX_DEV',
+        md_source_name  = 'XX_DEV',
         mkt_name        = 'SOFR',
         # md_date         = date(2025, 3, 12),  ## flat
         # md_date         =date(2025, 5, 22),   ## hump
         # md_date         =date(2025, 5, 30),   ## flat (?)
         # md_date         =date(2025, 7, 3),    ## super steep
         md_date         = date(2025, 10, 10),    ## not steep
-        snapshot        = SNAPSHOT.CLOSE,
+        snapshot        = 'CLOSE',
     )
 
     sonia = dict(
-        provider_name   = 'XX_DEV',
+        md_source_name  = 'XX_DEV',
         mkt_name        = 'SONIA',
         # md_date         = date(2025, 3, 12),  ## flat
         # md_date         =date(2025, 5, 30),   ## steep
         md_date         = date(2025, 5, 22),   ## downward
         # md_date         =date(2025, 7, 3),    ## super steep ; start < 0
         # md_date         =date(2025, 10, 10),    ## not steep; start < 0
-        snapshot        = SNAPSHOT.CLOSE,
+        snapshot        = 'CLOSE',
     )
 
     zrc = ZeroRateCurve(**sofr)

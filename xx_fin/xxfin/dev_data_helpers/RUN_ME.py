@@ -2,6 +2,12 @@ def run():
     from xxfin.dev_data_helpers.xxfin_stores_and_associations_create import run
     run()
 
+    from xxfin.dev_data_helpers.md_snapshots_create import run
+    run()
+
+    from xxfin.dev_data_helpers.md_sources_create import run
+    run()
+
     from xxfin.dev_data_helpers.fin_calendars_create import run
     run()
 

@@ -6,16 +6,16 @@ from core_10x.traitable import RT, T, Traitable
 
 from xxfin.ccy_cross import CcyCross
 from xxfin.fx_forward_curve import FXForwardCurve
-from xxfin.pricing_context import SNAPSHOT, PricingContext
+from xxfin.pricing_context import PricingContext
 
 
 class FxRate(Traitable):
     cross_name: str = RT(T.ID)
 
     @classmethod
-    def quoted_cross_rate(cls, cross: CcyCross, d: date, provider: str, md_date: date, snapshot: SNAPSHOT) -> float:
+    def quoted_cross_rate(cls, cross: CcyCross, d: date, md_source_name: str, md_date: date, snapshot: str) -> float:
         fxc_object = FXForwardCurve(
-            provider_name   = provider,
+            md_source_name  = md_source_name,
             md_date         = md_date,
             snapshot        = snapshot,
             mkt_name        = cross.cross
@@ -34,13 +34,13 @@ class FxRate(Traitable):
         if cross1 is None:
             return 1.
 
-        pc          = PricingContext.current()
-        today       = pc.md_date
-        provider    = pc.mkt_data_provider_name
-        snapshot    = pc.snapshot
+        pc              = PricingContext.current()
+        today           = pc.md_date
+        md_source_name  = pc.md_source_name
+        snapshot        = pc.snapshot
 
-        rate1 = self.quoted_cross_rate(cross1, d, provider, today, snapshot)
-        rate2 = self.quoted_cross_rate(cross2, d, provider, today, snapshot) if cross2 else 1.
+        rate1 = self.quoted_cross_rate(cross1, d, md_source_name, today, snapshot)
+        rate2 = self.quoted_cross_rate(cross2, d, md_source_name, today, snapshot) if cross2 else 1.
 
         return rate1**type1.value * rate2**type2.value
 

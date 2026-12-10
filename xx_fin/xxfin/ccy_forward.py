@@ -97,7 +97,7 @@ class CcyForwardFunded(CcyForward):
         return FXFundedDiscRateCurve(
             mkt_name                = cross,
             funding_rate_mkt_name   = funding.discounting_mkt_name,
-            provider_name           = pc.mkt_data_provider_name,
+            md_source_name          = pc.md_source_name,
             md_date                 = pc.md_date,
             snapshot                = pc.snapshot,
         )

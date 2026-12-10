@@ -1,6 +1,3 @@
-from xxfin.snapshot import SNAPSHOT
-
-
 class DataCreator:
     @classmethod
     def create(cls, data_class, data: tuple, extra_action = None, save = True):
@@ -33,7 +30,7 @@ class DataCreator:
         },
     """
     @classmethod
-    def create_mkt_data_with_timetag(cls, mkt_data: dict, timetag_class_or_fn_tag: tuple, provider_name = 'XX_DEV', snapshot = SNAPSHOT.CLOSE, save = True):
+    def create_mkt_data_with_timetag(cls, mkt_data: dict, timetag_class_or_fn_tag: tuple, md_origin_name = 'XX_DEV', snapshot = 'CLOSE', save = True):
         try:
             timetag_class_or_fn, timetag_tag = timetag_class_or_fn_tag
         except Exception as e:
@@ -51,7 +48,7 @@ class DataCreator:
                     for i in range(len(timetags)):
                         trait_values = dict(
                             _replace        = True,
-                            provider_name   = provider_name,
+                            md_origin_name  = md_origin_name,
                             mkt_name        = mkt_name,
                             md_date         = md_date,
                             snapshot        = snapshot,

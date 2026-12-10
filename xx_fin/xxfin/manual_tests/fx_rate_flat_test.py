@@ -11,15 +11,15 @@ if __name__ == '__main__':
     from xxfin.pricing_context import PricingContext
     from xxfin.unit_tests.test_fx_rate import crosses, quotes
 
-    pc          = PricingContext.current()
-    provider    = pc.mkt_data_provider_name
-    md_date     = pc.md_date
-    snapshot    = pc.snapshot
+    pc              = PricingContext.current()
+    md_source_name  = pc.md_source_name
+    md_date         = pc.md_date
+    snapshot        = pc.snapshot
 
     print('=== test_quoted_cross_rate ===')
-    for cross, (dates, rates) in quotes(crosses, provider, md_date, snapshot).items():
+    for cross, (dates, rates) in quotes(crosses, md_source_name, md_date, snapshot).items():
         for d, r in zip(dates, rates):
-            calc = FxRate.quoted_cross_rate(CcyCross.existing_instance(cross = cross), d, provider, md_date, snapshot)
+            calc = FxRate.quoted_cross_rate(CcyCross.existing_instance(cross = cross), d, md_source_name, md_date, snapshot)
             assert abs(r - calc) < 1e-6, f'{cross} {d}: {r} != {calc}'
     print('OK')
 
@@ -39,7 +39,7 @@ if __name__ == '__main__':
     print('OK')
 
     print('=== test_rate_q ===')
-    for cross, (dates, rates) in quotes(crosses, provider, md_date, snapshot).items():
+    for cross, (dates, rates) in quotes(crosses, md_source_name, md_date, snapshot).items():
         fxr_obj = FxRate(cross_name = cross)
         for d, r in zip(dates, rates):
             calc = fxr_obj.rate(d)

@@ -11,7 +11,6 @@ if __name__ == '__main__':
     from xxcommon.rdate import RDate
     from xxfin.fx_forward_curve import FXForwardCurve, FXForwardCurveSimple
     from xxfin.fx_mkt_conventions import FXMktConventions
-    from xxfin.snapshot import SNAPSHOT
 
     # cross = 'EUR/USD'
     # cross = 'GBP/USD'
@@ -29,19 +28,19 @@ if __name__ == '__main__':
     # pc = PricingContext.current()
     md_date     = date(2025, 10, 10)
     mktbasis    = dict(
-        provider_name   = 'XX_DEV',
+        md_source_name  = 'XX_DEV',
         md_date         = md_date,
-        snapshot        = SNAPSHOT.CLOSE,
+        snapshot        = 'CLOSE',
     )
 
 
     mc = FXMktConventions(cross)
 
     gbp = dict(
-        provider_name   = 'XX_DEV',
+        md_source_name  = 'XX_DEV',
         mkt_name        = cross,
         md_date         = md_date,
-        snapshot        = SNAPSHOT.CLOSE,
+        snapshot        = 'CLOSE',
     )
 
     if TEST_fx_fwd_comps:
@@ -66,7 +65,7 @@ if __name__ == '__main__':
             print(f'{d} , {fx_fwd_curve.value(d)}')
 
         fx_simple_fwd_curve = FXForwardCurveSimple(
-            provider_name   = gbp['provider_name'],
+            md_source_name  = gbp['md_source_name'],
             mkt_name        = gbp['mkt_name'     ],
             md_date         = gbp['md_date'      ],
             snapshot        = gbp['snapshot'     ],

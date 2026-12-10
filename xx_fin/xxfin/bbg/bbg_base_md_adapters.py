@@ -12,9 +12,13 @@ if TYPE_CHECKING:
 
 
 class BbgMdAdapter(MdAdapter):
-    #-- case (a): the snapshot value is BBG's pricing source, put into the ticker, e.g. 'USOSFR5 CMPL Curncy'; None: BBG's default
+    """
+    Case (a): the snapshot value is BBG's pricing source, put into the ticker, e.g. 'USOSFR5 CMPL Curncy'.
+    None: BBG's default source.
+    """
+
     SUFFIX  = None
-    BBG_MKT = {}
+    BBG_MKT = dict()
 
     @classmethod
     def bbg_mkt(cls, q: MktQuotable) -> str:
@@ -46,15 +50,25 @@ class BbgMdAdapterIRFX(BbgMdAdapter):
 
 
 class BbgMdAdapterIR(BbgMdAdapterIRFX):
-    BBG_MKT = {
-        'SOFR':     'USOSFR',
-        'SONIA':    'BPSWS',
-        'ESTR':     'EESWE',
-        'SARON':    'SFSNT',
-        'TONA':     'JYSO',
-        'CORRA':    'CDSO',
-    }
+    BBG_MKT = dict(
+        SOFR    = 'USOSFR',
+        SONIA   = 'BPSWS',
+        ESTR    = 'EESWE',
+        SARON   = 'SFSNT',
+        TONA    = 'JYSO',
+        CORRA   = 'CDSO',
+    )
 
     @classmethod
     def adjust_quote(cls, raw_value: float) -> float:
         return float(Decimal(str(raw_value)) / 100)
+
+
+class BbgMdAdapterFX(BbgMdAdapterIRFX):
+    BBG_MKT = {
+        'GBP/USD':  'GBPUSD',
+        'EUR/USD':  'EURUSD',
+        'USD/CAD':  'USDCAD',
+        'USD/CHF':  'USDCHF',
+        'USD/JPY':  'USDJPY',
+    }

@@ -32,14 +32,14 @@ class TestCcyForward:
 
         self.usd_zrc = ZeroRateCurve(
             mkt_name        = 'SOFR',
-            provider_name   = self.pc.mkt_data_provider_name,
+            md_source_name  = self.pc.md_source_name,
             md_date         = self.today,
             snapshot        = self.pc.snapshot,
         )
 
         self.gbp_zrc = ZeroRateCurve(
             mkt_name        = 'SONIA',
-            provider_name   = self.pc.mkt_data_provider_name,
+            md_source_name  = self.pc.md_source_name,
             md_date         = self.today,
             snapshot        = self.pc.snapshot,
         )
