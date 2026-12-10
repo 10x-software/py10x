@@ -408,6 +408,9 @@ py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py:
                 value = override_id_traits[trait_name];
             else {
                 const auto node = cache->find_node(my_tid, trait);   //-- ID traits are always valid after construction
+                if (trait->flags_on(BTraitFlags::FAUX) && !(node && node->is_valid()))
+                    continue;   //-- an ID_LIKE trait is not in the ID and may have no value, e.g. a RUNTIME one in a loaded object
+
                 if (!node)
                     throw py::value_error(py::str("{}.{} - ID trait not yet computed").format(class_name(), trait_name_handle.cast<py::object>()));
                 value = node->value();

@@ -680,6 +680,8 @@ class Cross(Traitable):
 
 Here `base_ccy` and `quote_ccy` are ID_LIKE traits; changing them changes the `cross` ID trait value via the getter, and thus the logical identity, even though only `cross` is marked as `T.ID`. They can be set during initialization without requiring `_replace=True` because they are often needed to compute the actual ID traits.
 
+A storable class may have an `RT(T.ID_LIKE)` trait, e.g. a source name from which the getter of a stored ID trait looks up the provider. It is never stored, so an object loaded from the store has no value for it unless its getter gives one, and `id_trait_values()` / `morph()` leave it out.
+
 When identity is built under `GRAPH_ON`, reads performed only to compute that identity (ID-trait getters inside `endogenous_id`) do not attach as upward deps of the constructing caller. See [What is (and is not) tracked as an upward dependency](#what-is-and-is-not-tracked-as-an-upward-dependency).
 
 #### NamedTraitable

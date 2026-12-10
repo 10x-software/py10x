@@ -1,7 +1,7 @@
 from datetime import date
 
 import pytest
-from core_10x.exec_control import INTERACTIVE
+from core_10x.exec_control import GRAPH_ON, INTERACTIVE
 from core_10x.traitable import RT, T, Traitable
 from core_10x.traitable_id import ID
 from core_10x.ts_store import TsStore
@@ -419,3 +419,38 @@ def test_float_id_part(px, expected):
 def test_equal_floats_share_values(first, second):
     Priced(name = 'a', px = first).qty = 7
     assert Priced(name = 'a', px = second).qty == 7
+
+
+#----------------------------------------------------------------------------
+#   A RUNTIME ID_LIKE trait in a storable class
+#----------------------------------------------------------------------------
+
+
+class Routed(Traitable, keep_history = False):
+    source: str     = RT(T.ID_LIKE)
+    provider: str   = T(T.ID)
+    tenor: str      = T(T.ID)
+    quote: float    = T()
+
+    def provider_get(self) -> str:
+        return f'{self.source} feed'
+
+
+def test_runtime_id_like_trait_in_a_storable_class():
+    with TsStore.instance_from_uri('duckdb://'):
+        with GRAPH_ON():
+            q = Routed(source = 'A', tenor = '5Y', quote = 1.5, _update = True)
+            assert q.id().value == 'A feed|5Y'
+            assert q.id_trait_values() == {'source': 'A', 'provider': 'A feed', 'tenor': '5Y'}
+            assert 'source' not in q.serialize_object()
+            assert q.save()
+
+        with GRAPH_ON():
+            assert Routed.existing_instance(source = 'A', tenor = '5Y').quote == 1.5
+
+        with GRAPH_ON():
+            q = Routed.load(ID('A feed|5Y'))
+            assert q.quote == 1.5
+            assert q.id_trait_values() == {'provider': 'A feed', 'tenor': '5Y'}     #-- loaded: source has no value
+            assert q.id_trait_values(source = 'B') == {'source': 'B', 'provider': 'A feed', 'tenor': '5Y'}
+            assert q.morph(tenor = '10Y').id().value == 'A feed|10Y'

@@ -557,7 +557,9 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
             elif not root_class and not cls.is_storable():
                 rc.add_error(f"{cls} is 'embeddable', but all its traits declared RUNTIME")
 
-        if cls.is_storable() and (rt_id_trait := next((trait for trait in cls.traits(flags_on = T.ID) if trait.flags_on((T.RUNTIME))), None)):
+        #-- an ID_LIKE trait is not in the ID, so a storable class may have a RUNTIME one
+        id_like = T.ID_LIKE.value()
+        if cls.is_storable() and (rt_id_trait := next((trait for trait in cls.traits(flags_on = T.ID) if trait.flags_on(T.RUNTIME) and trait.flags & id_like != id_like), None)):
             rc.add_error(f'{cls}.{rt_id_trait.name} is a RUNTIME ID trait - traitable must not be storable (all traits must be RUNTIME)')
 
     def __init__(
