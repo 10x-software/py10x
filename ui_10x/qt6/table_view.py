@@ -1,6 +1,6 @@
 import inspect
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, QVariant
-from PyQt6.QtWidgets import QAbstractScrollArea, QTableView
+from PyQt6.QtWidgets import QAbstractItemView, QAbstractScrollArea, QTableView
 
 from core_10x.traitable import Trait, Traitable
 
@@ -123,10 +123,10 @@ class TableView(QTableView):
             view = TraitableView.default(proto)
 
         super().__init__()
-        self.wheel_enabled = True
+        self.wheel_enabled          = True
+        self.selection_callback     = None
 
         hv = HeaderView(view, parent = self)
-        hv.setStretchLastSection(True)
 
         self.setHorizontalHeader(hv)
         model = Model(hv.m_model, entities, self)
@@ -183,6 +183,17 @@ class TableView(QTableView):
         if self.model().extendData(data):
             self.resizeColumnsToContents()
             #self.resizeRowsToContents()
+
+    def selection_changed_connect(self, bound_method):
+        self.selection_callback = bound_method
+        self.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+
+    def selectionChanged(self, selected, deselected):
+        super().selectionChanged(selected, deselected)
+        if self.selection_callback:
+            rows = self.selectionModel().selectedRows()
+            self.selection_callback(self.model().entity(rows[0].row()) if rows else None)
 
 i.TableView.register(TableView)
 i.HorizontalHeader.register(HeaderView)

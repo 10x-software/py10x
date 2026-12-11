@@ -175,11 +175,19 @@ class Splitter(Widget):
         """The initial split only, so call it before the splitter is shown: then resizes and replace_widget keep the panes'
         current sizes. Qt sizes each pane by its size hint times its factor, Rio by the factors alone; a pane added to a
         shown splitter takes its factor as its share on Rio, its size hint on Qt. An index with no pane is ignored.
-        Factor 0 keeps a pane at its own size as the splitter resizes: on Rio its content's, until a drag; on Qt its size
-        hint's, if another pane has a factor. Qt's factor is the pane widget's: one put in by replace_widget needs it again."""
+        Factor 0 keeps a pane at its own size as the splitter resizes: until a drag, its content's on Rio, its size hint's
+        on Qt, if another pane has a factor. Qt's factor is the pane widget's: one put in by replace_widget needs it again."""
 
     @abc.abstractmethod
     def replace_widget(self, widget_index: int, widget: Widget): ...
+
+    @abc.abstractmethod
+    def remove_widget(self, widget_index: int): ...
+
+
+class TabWidget(Widget):
+    @abc.abstractmethod
+    def add_tab(self, widget: Widget, label: str): ...
 
 
 class Label(Widget):
@@ -388,6 +396,11 @@ class TableView(abc.ABC, metaclass = ABCMetaSlotted):
 
     @abc.abstractmethod
     def extend_data(self, data) -> None: ...
+
+    @abc.abstractmethod
+    def selection_changed_connect(self, bound_method) -> None:
+        """Lets the user select a row: calls `bound_method(entity)`, or with None once no row is selected. Unselecting is
+        Ctrl-click (Cmd on macOS) in Qt, another click in Rio."""
 
 
 class CalendarWidget(Widget):

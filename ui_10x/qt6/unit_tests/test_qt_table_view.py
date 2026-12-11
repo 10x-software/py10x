@@ -85,6 +85,18 @@ def test_table_view_extend_data() -> None:
         assert [_cell(table, r) for r in range(2)] == ['P', 'Q']
 
 
+def test_table_view_selection() -> None:
+    with CACHE_ONLY():
+        rows        = [StyledCell(letter = letter) for letter in 'XY']
+        table       = h.show(TableView(rows))
+        selected    = []
+        table.selection_changed_connect(selected.append)
+        for row in (0, 1):
+            table.select_row(row)
+        table.clear_selection()
+        assert selected == [*rows, None]
+
+
 def test_table_view_dispatcher_qt() -> None:
     """``ui_10x.table_view`` follows the Qt impl, whose header is ``ui_10x.table_header_view``."""
     assert TableView.__module__ == 'ui_10x.qt6.table_view'

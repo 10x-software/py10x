@@ -96,6 +96,8 @@ Horizontal  = Direction.HORIZONTAL
 
 Splitter = widgets.Splitter
 
+TabWidget = widgets.TabWidget
+
 Style = widgets.Style
 
 FindFlags       = widgets.FindFlags

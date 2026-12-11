@@ -19,6 +19,7 @@ Horizontal = Direction.HORIZONTAL
 class Splitter(Widget, i.Splitter):
     s_component_class           = rio_components.Splitter
     s_pass_children_in_kwargs   = True
+    s_unwrap_single_child       = False
 
     def _make_kwargs(self, **kwargs):
         kwargs = super()._make_kwargs(**kwargs)
@@ -46,8 +47,7 @@ class Splitter(Widget, i.Splitter):
 
     def build(self) -> rio.Component:
         #-- keep the panes' current (maybe dragged) proportions, as QSplitter keeps their sizes; only a pane added since takes its factor
-        rendered = self.subcomponent
-        if isinstance(rendered, rio_components.Splitter):  #-- not so for one pane, which renders as itself (s_unwrap_single_child)
+        if rendered := self.subcomponent:
             proportions     = self._kwargs['child_proportions']
             n               = min(len(proportions), len(rendered.child_proportions))
             proportions[:n] = rendered.child_proportions[:n]
@@ -55,4 +55,11 @@ class Splitter(Widget, i.Splitter):
 
     def replace_widget(self, widget_index: int, widget: Widget):
         self.get_children()[widget_index] = widget
+        self.force_update()
+
+    def remove_widget(self, widget_index: int):
+        del self.get_children()[widget_index]
+        del self._kwargs['child_proportions'][widget_index]
+        if rendered := self.subcomponent:
+            rendered.forget_pane(widget_index)
         self.force_update()

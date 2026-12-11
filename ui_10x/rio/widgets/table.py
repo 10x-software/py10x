@@ -1,4 +1,4 @@
-"""Minimal Rio TableView: flat header + grid of styled cells (Phase 1).
+"""Minimal Rio TableView: a spreadsheet-like grid of styled cells, with a flat header and row numbers (Phase 1).
 
 Supports the guess_word surface: construct from entities, horizontalHeader stub,
 and render_traitable. Does not import table_header_view / StandardItemModel.
@@ -23,6 +23,10 @@ if TYPE_CHECKING:
 # One cell: (display_text, background_color, foreground_color)
 _Cell   = tuple[str, str, str]
 _Row    = tuple[_Cell, ...]
+
+_HEADING    = ('whitesmoke', 'dimgray')                     # background and foreground of the header and the row numbers
+_LINE       = 1 / 16                                        # 1px, in rem
+_JUSTIFY    = {-1: 'left', 0: 'center', 1: 'right'}         # by Ui's align_h
 
 
 class _HorizontalHeader(i.HorizontalHeader):
@@ -57,57 +61,70 @@ def _loads_sheet(sheet: str) -> dict[str, str]:
     return res
 
 
-def _cell_component(text: str, bg: str, fg: str) -> rio.Component:
-    # Non-breaking space so empty guess cells keep a visible box.
-    display = text if (text and text.strip()) else '\u00a0'
+def _cell_component(text: str, bg: str, fg: str, justify: str, grow_x: bool = True) -> rio.Component:
     content = rio.Text(
-        display,
-        justify     = 'center',
+        text,
+        justify     = justify,
         selectable  = False,
-        font_weight = 'bold',
         fill        = StyleSheet.parse_color(fg),
+        font_size   = 0.85,
+        margin_x    = 0.5,
+        align_y     = 0.5,
     )
     return rio.Rectangle(
-        content         = rio.Container(content, align_x = 0.5, align_y = 0.5),
-        fill            = StyleSheet.parse_color(bg),
-        corner_radius   = 0.2,
-        min_width       = 2.2,
-        min_height      = 2.2,
-        margin          = 0.1,
-        grow_x          = True,
+        content     = content,
+        fill        = StyleSheet.parse_color(bg),
+        min_width   = 2.2,
+        min_height  = 1.4,
+        grow_x      = grow_x,
     )
+
+
+def _heading_component(text: str, justify: str = 'center', grow_x: bool = True) -> rio.Component:
+    return _cell_component(text, *_HEADING, justify, grow_x = grow_x)
 
 
 class TraitableTableGrid(rio.Component):
     """Rio state-driven grid. Assign ``rows`` / ``rev`` to refresh in-session."""
 
-    rev: int                    = 0
-    headers: tuple[str, ...]    = ()
-    rows: tuple[_Row, ...]      = ()
+    rev: int                            = 0
+    headers: tuple[str, ...]            = ()
+    rows: tuple[_Row, ...]              = ()
+    justify: tuple[str, ...]            = ()    # by column
+    on_row_press: rio.EventHandler[int] = None
+
+    def _row(self, row: int, cells: _Row) -> list[rio.Component]:
+        components = [
+            _heading_component(str(row + 1), 'right', grow_x = False),
+            *(_cell_component(*cell, justify) for cell, justify in zip(cells, self.justify, strict = True)),
+        ]
+        if not self.on_row_press:
+            return components
+        return [rio.PointerEventListener(c, on_press = lambda _event: self.on_row_press(row), grow_x = c.grow_x) for c in components]
 
     def build(self) -> rio.Component:
-        header  = [rio.Text(h, font_weight = 'bold', justify = 'center', selectable = False) for h in self.headers]
-        body    = [[_cell_component(t, bg, fg) for t, bg, fg in row] for row in self.rows]
         if not self.headers:
             return rio.Text('(no columns)', italic = True)
-        return rio.Grid(
-            header,
-            *body,
-            row_spacing     = 0.25,
-            column_spacing  = 0.25,
-            grow_x          = True,
+        grid = rio.Grid(
+            [_heading_component('', grow_x = False), *(_heading_component(h) for h in self.headers)],
+            *(self._row(r, cells) for r, cells in enumerate(self.rows)),
+            row_spacing     = _LINE,
+            column_spacing  = _LINE,
+            margin          = _LINE,
             key             = f'grid_{self.rev}',
         )
+        # The lines are this background, seen between the cells.
+        return rio.Rectangle(content = grid, fill = StyleSheet.parse_color('silver'), grow_x = True)
 
 
 class TableView(Widget, i.TableView):
     """Rio stand-in for Qt ``QTableView`` + Traitable Model (Phase 1)."""
 
-    __slots__               = ('_hv', '_rev', 'entities', 'header_labels', 'trait_names', 'view')
+    __slots__               = ('_hv', '_rev', '_selected_row', '_selection_callback', 'entities', 'header_labels', 'trait_names', 'view')
     # Outer shell only; real UI is TraitableTableGrid (see build).
     s_component_class       = rio.Column
     s_unwrap_single_child   = True
-    s_default_kwargs        = {'grow_x': True, 'grow_y': True, 'align_y': 0}
+    s_default_kwargs        = {'grow_x': True, 'grow_y': True, 'align_x': 0, 'align_y': 0}
 
     def __init__(self, entities_or_class, view: TraitableView | None = None):
         assert entities_or_class, 'first arg must not be empty'
@@ -123,13 +140,15 @@ class TableView(Widget, i.TableView):
         if not view:
             view = TraitableView.default(proto)
 
-        columns             = _flat_columns(view.header)
-        self.view           = view
-        self.entities       = entities
-        self.trait_names    = [name for name, _ in columns]
-        self.header_labels  = [label for _, label in columns]
-        self._hv            = _HorizontalHeader()
-        self._rev           = 0
+        columns                     = _flat_columns(view.header)
+        self.view                   = view
+        self.entities               = entities
+        self.trait_names            = [name for name, _ in columns]
+        self.header_labels          = [label for _, label in columns]
+        self._hv                    = _HorizontalHeader()
+        self._rev                   = 0
+        self._selected_row          = None
+        self._selection_callback    = None
         super().__init__()
 
     def horizontalHeader(self) -> _HorizontalHeader:  # noqa: N802 — Qt API
@@ -146,15 +165,16 @@ class TableView(Widget, i.TableView):
 
     def _snapshot_rows(self) -> tuple[_Row, ...]:
         rows: list[_Row] = []
-        for entity in self.entities:
-            cells: list[_Cell] = []
+        for row, entity in enumerate(self.entities):
+            selected            = row == self._selected_row
+            cells: list[_Cell]  = []
             for name in self.trait_names:
                 text, sh    = self._cell_text_and_style(entity, name)
                 data        = _loads_sheet(sh)
                 cells.append(
                     (
                         text,
-                        data.get('background-color') or 'lightgray',
+                        'lightblue' if selected else data.get('background-color') or 'white',
                         data.get('color') or 'black',
                     )
                 )
@@ -168,15 +188,17 @@ class TableView(Widget, i.TableView):
                 rev     = self._rev,
                 headers = tuple(self.header_labels),
                 rows    = self._snapshot_rows(),
+                justify = tuple(_JUSTIFY[self.view.ui_hint(name).param('align_h', -1)] for name in self.trait_names),
                 key     = f'table_grid_{id(self)}',
             )
             self.subcomponent   = grid
         return grid
 
     def build(self) -> rio.Component:
-        grid            = self._ensure_grid()
-        grid.headers    = tuple(self.header_labels)
-        grid.rows       = self._snapshot_rows()
+        grid                = self._ensure_grid()
+        grid.headers        = tuple(self.header_labels)
+        grid.rows           = self._snapshot_rows()
+        grid.on_row_press   = self.callback(self._press_row) if self._selection_callback else None
         return grid
 
     def render_traitable(self, row: int, entity: Traitable | None):
@@ -198,3 +220,11 @@ class TableView(Widget, i.TableView):
         if data:
             self.entities.extend(data)
             self.render_traitable(-1, None)
+
+    def selection_changed_connect(self, bound_method):
+        self._selection_callback = self._without_strong_method_self(bound_method)
+
+    def _press_row(self, row: int):
+        self._selected_row = None if row == self._selected_row else row
+        self.render_traitable(-1, None)
+        self._selection_callback(None if self._selected_row is None else self.entities[row])

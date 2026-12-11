@@ -10,7 +10,8 @@ import rio.testing.browser_client
 import ui_10x.platform_interface as i
 from core_10x.exec_control import CACHE_ONLY
 from core_10x.traitable import RT, T, Traitable, Ui
-from ui_10x.rio.testlib.browser_helpers import UI_SETTLE_S, wait_for_js_truthy
+from ui_10x.rio.component_builder import DynamicComponent
+from ui_10x.rio.testlib.browser_helpers import UI_SETTLE_S, wait_for_js_truthy, wait_for_js_value
 from ui_10x.rio.widgets.table import TableView
 
 import rio
@@ -100,6 +101,33 @@ async def test_table_view_browser_render_traitable() -> None:
             table.component     = None
             table.subcomponent  = None
             del table, row
+            gc.collect()
+
+
+_SELECTED = """[...document.querySelectorAll('.rio-rectangle')]
+    .filter(e => getComputedStyle(e).backgroundColor === 'rgb(173, 216, 230)').map(e => e.innerText.trim()).join()"""  # lightblue
+
+
+async def test_table_view_selection() -> None:
+    """A pressed row is selected, alone; pressed again, no row is."""
+    with CACHE_ONLY():
+        rows        = [StyledCell(letter = letter) for letter in 'XY']
+        table       = TableView(rows)
+        selected    = []
+        table.selection_changed_connect(selected.append)
+        try:
+            async with rio.testing.BrowserClient(lambda _table = table: DynamicComponent(_table)) as client:
+                await asyncio.sleep(UI_SETTLE_S)
+                for letter, highlighted in (('X', 'X'), ('Y', 'Y'), ('Y', '')):
+                    await client.playwright_page.locator('.rio-pointer-event-listener', has_text = letter).click()
+                    await wait_for_js_value(client, _SELECTED, highlighted)
+            assert selected == [*rows, None]
+        finally:
+            table.entities.clear()
+            table.component     = None
+            table.subcomponent  = None
+            selected.clear()
+            del table, rows
             gc.collect()
 
 

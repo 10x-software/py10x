@@ -55,9 +55,10 @@ class Splitter(rio.Component):
     # 0.25rem (≈4px) is too thin to grab, and the listener only watches its child's box.
     handle_hit_size: float                                          = 0.75
     min_size_percent: float                                         = 10.0  # Minimum width for each child (%)
-    # A pane of proportion 0 takes its content's size, until a drag makes it a proportion as the rest.
+    # A pane of proportion 0 takes its content's size, until a drag gives it one.
     child_proportions: t.Literal['homogeneous'] | t.Sequence[float] = 'homogeneous'
     _natural_sizes: dict[int, float]                                = {}    # panes of proportion 0, as rendered
+    _dragged_sizes: dict[int, float]                                = {}    # ... and as dragged
     _component_width: float                                         = 0.0
     _component_height: float                                        = 0.0
 
@@ -73,42 +74,37 @@ class Splitter(rio.Component):
     def on_drag(self, index: int, event: rio.PointerMoveEvent) -> None:
         """
         Handle drag events on the splitter at the given index.
-        Adjusts the proportions of the two adjacent children.
+        Resizes the two adjacent children.
         """
-        horizontal = self.direction == 'horizontal'
-        if not all(self.child_proportions):
-            sizes = self._pane_sizes()
-            if not sizes:
-                return
-            self.child_proportions = sizes
+        sizes = self._pane_sizes()
+        if not sizes:
+            return
 
-        # Convert drag movement to a proportion change: of the size the panes share, so the handle follows the pointer
-        total_proportion    = sum(self.child_proportions)
-        relative_size       = event.relative_x if horizontal else event.relative_y
-        delta_proportion    = (relative_size / self._available()) * total_proportion
+        delta               = event.relative_x if self.direction == 'horizontal' else event.relative_y
+        sizes[index]       += delta
+        sizes[index + 1]   -= delta
+        shrunk              = index + 1 if delta > 0 else index
+        if sizes[shrunk] < sum(sizes) * self.min_size_percent / 100:
+            return
 
-        # Adjust the proportions of the left and right children
-        prev_index = index
-        next_index = index + 1
-
-        # Calculate current sizes as percentages to check minimum constraints
-        current_sizes   = [(p / total_proportion * 100.0) for p in self.child_proportions]
-        new_left_size   = current_sizes[prev_index] + (delta_proportion / total_proportion * 100.0)
-        new_right_size  = current_sizes[next_index] - (delta_proportion / total_proportion * 100.0)
-
-        # Check minimum size constraints
-        if new_left_size >= self.min_size_percent and new_right_size >= self.min_size_percent:
-            self.child_proportions[prev_index] += delta_proportion
-            self.child_proportions[next_index] -= delta_proportion
-            # Ensure proportions don't go negative
-            self.child_proportions[prev_index] = max(0.0, self.child_proportions[prev_index])
-            self.child_proportions[next_index] = max(0.0, self.child_proportions[next_index])
-
-        self.child_proportions = self.child_proportions  # force refresh
+        proportions             = self.child_proportions
+        unit                    = sum(proportions) / (sum(size for size, p in zip(sizes, proportions, strict = True) if p) or 1)
+        self._dragged_sizes     = self._dragged_sizes | {i: sizes[i] for i in (index, index + 1) if not proportions[i]}
+        self.child_proportions  = [size * unit if p else p for size, p in zip(sizes, proportions, strict = True)]
 
     def on_pane_size(self, index: int, size: float) -> None:
+        size -= 2   # the margins
         if self._natural_sizes.get(index) != size:
             self._natural_sizes = self._natural_sizes | {index: size}
+
+    def forget_pane(self, index: int) -> None:
+        """The other panes keep their sizes; the rebuild to follow has no such child."""
+        def without(sizes: dict[int, float]) -> dict[int, float]:
+            return {i - (i > index): size for i, size in sizes.items() if i != index}
+
+        del self.child_proportions[index]
+        self._natural_sizes = without(self._natural_sizes)
+        self._dragged_sizes = without(self._dragged_sizes)
 
     def _available(self) -> float:
         """The size the panes of a proportion share along the split: the handles are fixed and sit outside the split, and so
@@ -116,18 +112,20 @@ class Splitter(rio.Component):
         side). Not positive until the first on_resize."""
         measured    = self._component_width if self.direction == 'horizontal' else self._component_height
         handles     = max(len(self.children) - 1, 0) * max(self.handle_size, self.handle_hit_size)
-        natural     = sum(self._natural_sizes.get(i, 0.0) for i, p in enumerate(self.child_proportions) if not p)
-        return measured - handles - natural - 2 * sum(1 for p in self.child_proportions if p)
+        fixed       = self._natural_sizes | self._dragged_sizes
+        taken       = sum(fixed.get(i, 0.0) for i, p in enumerate(self.child_proportions) if not p)
+        return measured - handles - taken - 2 * len(self.child_proportions)
 
     def _pane_sizes(self) -> list[float]:
         """Each pane's size along the split, margins excluded. Empty until the splitter and its panes of proportion 0 are
         measured."""
         proportions = self.child_proportions
+        fixed       = self._natural_sizes | self._dragged_sizes
         available   = self._available()
-        if available <= 0 or any(not p and i not in self._natural_sizes for i, p in enumerate(proportions)):
+        if available <= 0 or any(not p and i not in fixed for i, p in enumerate(proportions)):
             return []
         total = sum(proportions)
-        return [available * p / total if p else self._natural_sizes[i] - 2 for i, p in enumerate(proportions)]
+        return [available * p / total if p else fixed[i] for i, p in enumerate(proportions)]
 
     def build(self) -> rio.Component:
         if not self.children:
@@ -148,7 +146,7 @@ class Splitter(rio.Component):
 
         components: list[rio.Component] = []
         for i, child in enumerate(self.children):
-            if not self.child_proportions[i]:
+            if not self.child_proportions[i] and i not in self._dragged_sizes:
                 pane = _Measured(
                     rio.Rectangle(
                         content = rio.ScrollContainer(

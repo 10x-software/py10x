@@ -5,7 +5,7 @@ from typing import Callable, Any
 from PyQt6.QtWidgets import QWidget, QLayout, QBoxLayout, QVBoxLayout, QHBoxLayout, QFormLayout, QApplication
 from PyQt6.QtWidgets import QLabel, QCalendarWidget, QMessageBox, QGroupBox, QButtonGroup, QRadioButton
 from PyQt6.QtWidgets import QListWidgetItem, QListWidget, QLineEdit, QPlainTextEdit, QTreeWidgetItem, QTreeWidget, QCheckBox, QComboBox
-from PyQt6.QtWidgets import QFrame, QSplitter, QDialog, QScrollArea, QPushButton, QStyle, QSizePolicy, QStyleOptionHeader
+from PyQt6.QtWidgets import QFrame, QSplitter, QDialog, QScrollArea, QTabWidget, QPushButton, QStyle, QSizePolicy, QStyleOptionHeader
 from PyQt6.QtWidgets import QHeaderView, QTableView
 from PyQt6.QtCore import Qt, QObject, QThread, pyqtSignal, QBuffer, QIODevice, QPoint, QModelIndex    #, QByteArray
 from PyQt6.QtGui import QColor, QGuiApplication, QPixmap, QMouseEvent, QFontMetrics, QPalette, QPainter
@@ -85,6 +85,10 @@ Label                           = QLabel
 Label.__getattr__               = missing_attr
 
 Splitter                        = QSplitter
+Splitter.remove_widget          = lambda self, widget_index:    self.widget(widget_index).setParent(None)
+
+TabWidget                       = QTabWidget
+TabWidget.add_tab               = lambda self, widget, label:   self.addTab(widget, label.replace('&', '&&'))   #-- a single & makes a shortcut
 
 Style                           = QStyle
 Style.State_Active              = QStyle.StateFlag.State_Active

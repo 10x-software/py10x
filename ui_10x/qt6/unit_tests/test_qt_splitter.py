@@ -82,6 +82,14 @@ def test_replace_widget() -> None:
     assert widget.widget(1) is pane
 
 
+def test_remove_widget() -> None:
+    widget  = _splitter(1, 1)
+    kept    = widget.widget(0)
+    widget.remove_widget(1)
+    assert widget.count() == 1
+    assert widget.widget(0) is kept
+
+
 def test_single_child_has_no_handle() -> None:
     widget = _splitter(1, labels = ('only',))
     assert widget.count() == 1

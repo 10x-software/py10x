@@ -12,6 +12,7 @@ from .message_box import MessageBox, Separator
 from .scroll_area import SCROLL, ScrollArea
 from .spacer import Spacer
 from .splitter import Direction, Splitter
+from .tab import TabWidget
 from .text_edit import TextEdit
 from .tree import TreeItem, TreeWidget
 
@@ -39,6 +40,7 @@ __all__ = [
     'Spacer',
     'Splitter',
     'Style',
+    'TabWidget',
     'TextEdit',
     'TreeItem',
     'TreeWidget',

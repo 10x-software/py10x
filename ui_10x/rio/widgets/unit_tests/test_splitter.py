@@ -143,7 +143,7 @@ _CONTENT_WIDTH = """(() => {
 
 async def test_zero_proportion_takes_its_content_size() -> None:
     """A pane of proportion 0 is as wide as its content, and stays so as the window narrows: the other panes give up the
-    width, so the splitter must shrink with the window rather than keep its panes' sizes. A drag makes it a proportion."""
+    width, so the splitter must shrink with the window rather than keep its panes' sizes. A drag resizes it."""
     app = rio.App(name = 'splitter_natural', build = lambda: _splitter([0.0, 1.0], labels = ('A' * 10, 'B' * 48)))
     async with rio.testing.BrowserClient(app) as client:
         await asyncio.sleep(1.2)
@@ -162,6 +162,27 @@ async def test_zero_proportion_takes_its_content_size() -> None:
         await _drag_handle(client, 100)
         dragged = (await client.execute_js(_MEASURE))[0]['kids']
         assert abs(dragged[0] - pane_a - 100) <= 1 and sum(dragged) == narrowed['row'], f'{narrowed} then {dragged}'
+
+
+async def test_fixed_pane_keeps_its_dragged_size_as_panes_come_and_go() -> None:
+    """A pane of proportion 0 can be dragged, even from under the minimum a drag shrinks a pane to, and then is no share of
+    the splitter: adding and removing a pane resizes only the others."""
+    widget = _widget(0, 1, labels = ('A', 'B' * 48))
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as client:
+        await asyncio.sleep(1.2)
+        initial = (await client.execute_js(_MEASURE))[0]['kids']
+        await _drag_handle(client, 100)
+        dragged = (await client.execute_js(_MEASURE))[0]['kids']
+        assert abs(dragged[0] - initial[0] - 100) <= 1, f'{initial} then {dragged}'
+
+        widget.add_widget(ux.Label('C' * 48))
+        await asyncio.sleep(1.0)
+        added = (await client.execute_js(_MEASURE))[0]['kids']
+        assert len(added) == 5 and added[0] == dragged[0] and added[2] == added[4], f'{dragged} then {added}'
+
+        widget.remove_widget(2)
+        await asyncio.sleep(1.0)
+        assert (await client.execute_js(_MEASURE))[0]['kids'] == dragged
 
 
 async def test_replace_widget_keeps_the_split() -> None:
@@ -188,8 +209,23 @@ def test_stretch_factor_of_a_missing_pane_is_ignored() -> None:
     assert widget['child_proportions'] == [1]
 
 
+async def test_single_pane_joined_by_another_keeps_a_dragged_split() -> None:
+    widget = _widget(1, labels = ('A' * 48,))
+    async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as client:
+        await asyncio.sleep(1.2)
+        widget.add_widget(ux.Label('B' * 48))
+        await asyncio.sleep(1.0)
+        initial = (await client.execute_js(_MEASURE))[0]['kids']
+        await _drag_handle(client, 150)
+        dragged = (await client.execute_js(_MEASURE))[0]['kids']
+        assert abs(dragged[0] - initial[0] - 150) <= 1, f'{initial} then {dragged}'
+
+        widget.replace_widget(1, ux.Label('C' * 48))
+        await asyncio.sleep(1.0)
+        assert (await client.execute_js(_MEASURE))[0]['kids'] == dragged
+
+
 async def test_replace_widget_of_a_single_pane() -> None:
-    """One pane renders as itself, with no split component to keep proportions from."""
     widget = _widget(labels = ('only',))
     async with rio.testing.BrowserClient(lambda: DynamicComponent(widget)) as client:
         await asyncio.sleep(UI_SETTLE_S)

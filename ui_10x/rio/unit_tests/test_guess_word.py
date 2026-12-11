@@ -42,7 +42,7 @@ LINE_EDIT_INPUT = '.rio-input-box input'
 _CELL_LETTERS_JS = """(() => {{
     const cells = [...document.querySelectorAll('.rio-rectangle .rio-text')]
         .map(el => (el.children[0]?.innerText || '').replace(/\\u00a0/g, '').trim())
-        .filter(t => t.length === 1);
+        .filter(t => /^[A-Z]$/.test(t));  // not the row numbers
     return cells.slice(0, {n}).join('');
 }})()"""
 
