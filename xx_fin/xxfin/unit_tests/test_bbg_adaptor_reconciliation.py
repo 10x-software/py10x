@@ -8,7 +8,7 @@ xxfin/dev_data_helpers/bbg_dev_connector_create.py.
 
 Walks every (MktQuotablesScope, PricingContext, quotable_class, stub) combination for provider
 'XX_DEV' and, for each one that already has an XX_DEV quote, fills a fresh quotable (a brand new,
-never-saved instance under a random md_origin_name) via the real BBG adaptor's ticker()/fill() and
+never-saved instance under a random md_provider_name) via the real BBG adaptor's ticker()/fill() and
 asserts it exactly matches the XX_DEV value. Runs twice, parametrized over 'dev'/'live' - the 'live'
 run is skipped when xbbg/blpapi aren't installed, and hard-fails instead under XX_TEST_STRICT=1
 (core_10x.testlib.strict.need), matching py10x's own convention for provisioning-dependent tests.
@@ -88,14 +88,14 @@ def test_bbg_adaptor_reproduces_dev_data_quotes(bbg_connector_mode):
         for pc in pcs:
             for q_cls, q_stub in mqs.quotable_class_and_stubs_generator(pc.md_date):
                 found_classes.add(q_cls)
-                q_id_traits = {'mkt_name': mqs.mkt_name, **q_stub, **pc.md_basis, '_ignore_unknown_traits': True}   #-- FX spot has no tenor
+                q_id_traits = {**q_stub, **pc.id_values_for_quotable(q_cls, mqs.mkt_name), '_ignore_unknown_traits': True}   #-- FX spot has no tenor
                 dev_q       = q_cls.existing_instance(**q_id_traits, _throw = False)
                 if not dev_q:
                     assert (mqs.mkt_name, pc.md_date) in EXPECTED_MISSING
                     continue
                 assert not np.isnan(dev_q.quote)
 
-                test_q = q_cls(**q_id_traits | {'md_origin_name': test_provider_name})
+                test_q = q_cls(**q_id_traits | {'md_provider_name': test_provider_name})
                 assert test_q.get_revision() == 0
                 assert test_q.quote is XNone
 
@@ -110,12 +110,12 @@ def test_bbg_adaptor_reproduces_dev_data_quotes(bbg_connector_mode):
 
     for cls in found_classes:
         # FX spots have several EXPECTED_MISSING dates; floor is below IR/FX-forward totals.
-        assert cls.collection().count(f(md_origin_name = test_provider_name)) > 3
+        assert cls.collection().count(f(md_provider_name = test_provider_name)) > 3
 
         for pc in pcs:
             md_date = pc.md_date
-            n       = cls.collection().count(f(md_origin_name = test_provider_name, md_date = md_date, trait_dir = cls.s_dir))
-            m       = cls.collection().count(f(md_origin_name = 'XX_DEV', md_date = md_date, trait_dir = cls.s_dir))
+            n       = cls.collection().count(f(md_provider_name = test_provider_name, md_date = md_date, trait_dir = cls.s_dir))
+            m       = cls.collection().count(f(md_provider_name = 'XX_DEV', md_date = md_date, trait_dir = cls.s_dir))
             assert n + EXPECTED_EXTRAS.get((str(md_date), cls), 0) == m
             if m > 0:
                 assert n > 0

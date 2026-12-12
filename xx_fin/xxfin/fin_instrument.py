@@ -107,12 +107,7 @@ class FinInstrument(Traitable):
 
     def disc_curve_get(self) -> ZeroRateCurve:
         pc = PricingContext.current()
-        return ZeroRateCurve.selected_class()(
-            mkt_name        = self.denominated.discounting_mkt_name,
-            md_source_name  = pc.md_source_name,
-            md_date         = pc.md_date,
-            snapshot        = pc.snapshot,
-        )
+        return ZeroRateCurve.selected_class()(**pc.id_values_for_synthetic(self.denominated.discounting_mkt_name))
 
     def leaves_get(self) -> FinBasket:
         basket = FinBasket()

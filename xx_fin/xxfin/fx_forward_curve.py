@@ -31,7 +31,6 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
         mc              = self.mkt_conventions
         spot_date       = mc.spot_date(today)
 
-        mkt_basis   = self.md_basis
         mao         = self.mkt_assembly_object
 
         spot_data_definition = mao.quotable_stubs_by_class.get(FXSpotQuotable)
@@ -39,10 +38,11 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
             raise AssertionError(f'Spot FX rate quote must be present to build an FX forward curve for {self.mkt_name}')
 
         quotables                   = {}
-        spot_quotable               = FXSpotQuotable.existing_instance(**mkt_basis)
+        spot_quotable               = FXSpotQuotable.existing_instance(**self.id_values_for_quotable(FXSpotQuotable, self.mkt_name))
         quotables[FXSpotQuotable]   = {spot_date: spot_quotable}
 
         fwd_data_definition             = mao.quotable_stubs_by_class.get(FXForwardQuotable)
+        fwd_id_values                   = self.id_values_for_quotable(FXForwardQuotable, self.mkt_name)
         forwards                        = {}
         quotables[FXForwardQuotable]    = forwards
         stubs, dates                    = [], []
@@ -60,7 +60,7 @@ class FXForwardCurveSimple(TenorBasedSyntheticCurve, mas_class = FxForwardCurveM
                 if overnight:
                     continue
                 raise AssertionError(f'{self.mkt_name} >>> {tenor.symbol()} <<< forward specification conflicts with spot rate')   ## TODO: may check before raising if the conflicting rate value is diff from the spot rate
-            quotable = FXForwardQuotable.existing_instance(**stub, **mkt_basis)
+            quotable = FXForwardQuotable.existing_instance(**stub, **fwd_id_values)
             # tenor = quotable.tenor
             # start_date = today if tenor.symbol() == '1B' else spot_date
             # d = tenor.apply(start_date, cal, roll_rule)
@@ -133,26 +133,12 @@ class FXFundedDiscRateCurve(SyntheticMktDataWithoutMas):
         LOGIC:
         ccy_disc_curve.update(d, rate_from_accrual(funding_curve.accrual(d) * FX(d)/FX(today)))     ## assuming the cross = fccy/ccy
         """
-        md_source_name  = self.md_basis_source_name()
-        today           = self.md_date
-        snapshot        = self.snapshot
-
         #-- 1) FX Forward Curve Simple
-        fx_fwd_curve_object = FXForwardCurveSimple(
-            mkt_name        = self.mkt_conventions.mkt_name,
-            md_source_name  = md_source_name,
-            md_date         = today,
-            snapshot        = snapshot
-        )
+        fx_fwd_curve_object = FXForwardCurveSimple(**self.id_values_for_synthetic(self.mkt_conventions.mkt_name))
         fx_fwd_curve        = fx_fwd_curve_object.payload      #-- it will either get it, if already built, or build right here
 
         #-- 2) Funding Zero Rate Curve
-        funding_curve_object    = ZeroRateCurve.selected_class()(
-            mkt_name        = self.mkt_conventions.funding_rate_mkt_name,
-            md_source_name  = md_source_name,
-            md_date         = today,
-            snapshot        = snapshot
-        )
+        funding_curve_object    = ZeroRateCurve.selected_class()(**self.id_values_for_synthetic(self.mkt_conventions.funding_rate_mkt_name))
         funding_curve           = funding_curve_object.payload  #-- it will either get it, if already built, or build right here
 
         if _DBG:    # pragma: no cover
@@ -189,22 +175,14 @@ class FXForwardCurve(SyntheticMktDataWithoutMas):
     now_rate: float                         = RT()  // 'e.g., GBP/USD today'
 
     def funding_disc_curve_get(self) -> ZeroRateCurve:
-        zrc = ZeroRateCurve.selected_class()(
-            md_source_name  = self.md_basis_source_name(),
-            mkt_name        = self.mkt_conventions.funding_rate_mkt_name,
-            md_date         = self.md_date,
-            snapshot        = self.snapshot,
-        )
+        zrc = ZeroRateCurve.selected_class()(**self.id_values_for_synthetic(self.mkt_conventions.funding_rate_mkt_name))
         _   = zrc.payload
         return zrc
 
     def ccy_disc_curve_get(self) -> FXFundedDiscRateCurve:
         res = FXFundedDiscRateCurve(
-            md_source_name          = self.md_basis_source_name(),
-            md_date                 = self.md_date,
-            snapshot                = self.snapshot,
-            mkt_name                = self.mkt_name,
-            funding_rate_mkt_name   = self.mkt_conventions.funding_rate_mkt_name
+            funding_rate_mkt_name   = self.mkt_conventions.funding_rate_mkt_name,
+            **self.id_values_for_synthetic(self.mkt_name),
         )
         _   = res.payload
         return res
@@ -232,10 +210,5 @@ class FXForwardCurve(SyntheticMktDataWithoutMas):
         return res
 
     def now_rate_get(self) -> float:
-        fx_fwd_curve = FXForwardCurveSimple(
-            md_source_name  = self.md_basis_source_name(),
-            mkt_name        = self.mkt_conventions.mkt_name,
-            md_date         = self.md_date,
-            snapshot        = self.snapshot,
-        )
+        fx_fwd_curve = FXForwardCurveSimple(**self.id_values_for_synthetic(self.mkt_conventions.mkt_name))
         return fx_fwd_curve.now_rate

@@ -454,3 +454,35 @@ def test_runtime_id_like_trait_in_a_storable_class():
             assert q.id_trait_values() == {'provider': 'A feed', 'tenor': '5Y'}     #-- loaded: source has no value
             assert q.id_trait_values(source = 'B') == {'source': 'B', 'provider': 'A feed', 'tenor': '5Y'}
             assert q.morph(tenor = '10Y').id().value == 'A feed|10Y'
+
+
+#----------------------------------------------------------------------------
+#   ID trait values of a lazy reference
+#----------------------------------------------------------------------------
+
+
+class Quoted(Traitable, keep_history = False):
+    mkt: str        = T(T.ID)
+    tenor: str      = T(T.ID)
+    quote: float    = T()
+
+
+@pytest.mark.parametrize(
+    'lazy_reference',
+    (
+        lambda: Quoted.existing_instance(mkt = 'SOFR', tenor = '5Y'),
+        lambda: Quoted.existing_instance_by_id(_id_value = 'SOFR|5Y'),
+    ),
+    ids = ('existing_instance', 'existing_instance_by_id'),
+)
+def test_id_trait_values_and_morph_of_a_lazy_reference(lazy_reference):
+    with TsStore.instance_from_uri('duckdb://'):
+        with GRAPH_ON():
+            assert Quoted(mkt = 'SOFR', tenor = '5Y', quote = 1.5, _update = True).save()
+
+        #-- nothing is read first: the reference is loaded for its ID traits
+        with GRAPH_ON():
+            assert lazy_reference().id_trait_values() == {'mkt': 'SOFR', 'tenor': '5Y'}
+
+        with GRAPH_ON():
+            assert lazy_reference().morph(tenor = '10Y').id().value == 'SOFR|10Y'

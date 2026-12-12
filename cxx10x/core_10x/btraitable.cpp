@@ -385,7 +385,7 @@ py::list  BTraitable::serialize_id_traits() {
     return serialized_id;
 }
 
-py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py::kwargs& override_id_traits) const {
+py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py::kwargs& override_id_traits) {
     if (!ignore_unknown_traits)
         for (auto item : override_id_traits) {
             const auto trait = my_class()->find_trait(item.first.cast<py::object>());
@@ -398,6 +398,16 @@ py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py:
     const auto cache = ThreadContext::current_traitable_proc()->cache();   //-- one proc/cache lookup for the whole call
     const auto& my_tid = tid();
 
+    //-- a lazy reference (made from an ID, or by existing_instance) has no nodes until it is loaded; an object built from its ID values has them
+    if (lazy_load_flags() & XCache::LOAD_REQUIRED)
+        for (const auto trait_handle : my_class()->trait_dir() | std::views::values) {
+            const auto trait = trait_handle.cast<BTrait*>();
+            if (trait->flags_on(BTraitFlags::ID) && !trait->flags_on(BTraitFlags::FAUX) && !cache->find_node(my_tid, trait)) {
+                lazy_load_if_needed();
+                break;
+            }
+        }
+
     py::dict result;
     py::object value;
     for (const auto &[trait_name_handle, trait_value_handle] : my_class()->trait_dir()) {
@@ -407,7 +417,7 @@ py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py:
             if (override_id_traits.contains(trait_name))
                 value = override_id_traits[trait_name];
             else {
-                const auto node = cache->find_node(my_tid, trait);   //-- ID traits are always valid after construction
+                const auto node = cache->find_node(my_tid, trait);   //-- an object that has its ID has its ID traits: built with them, or loaded above
                 if (trait->flags_on(BTraitFlags::FAUX) && !(node && node->is_valid()))
                     continue;   //-- an ID_LIKE trait is not in the ID and may have no value, e.g. a RUNTIME one in a loaded object
 
@@ -423,7 +433,7 @@ py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py:
     return result;
 }
 
-py::object BTraitable::morph(const bool ignore_unknown_traits, const py::kwargs& override_id_traits) const {
+py::object BTraitable::morph(const bool ignore_unknown_traits, const py::kwargs& override_id_traits) {
     return my_class()->py_class()(**id_trait_values(ignore_unknown_traits, override_id_traits));
 }
 

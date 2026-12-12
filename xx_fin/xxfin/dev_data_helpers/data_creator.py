@@ -30,7 +30,7 @@ class DataCreator:
         },
     """
     @classmethod
-    def create_mkt_data_with_timetag(cls, mkt_data: dict, timetag_class_or_fn_tag: tuple, md_origin_name = 'XX_DEV', snapshot = 'CLOSE', save = True):
+    def create_mkt_data_with_timetag(cls, mkt_data: dict, timetag_class_or_fn_tag: tuple, md_provider_name = 'XX_DEV', snapshot = 'CLOSE', save = True):
         try:
             timetag_class_or_fn, timetag_tag = timetag_class_or_fn_tag
         except Exception as e:
@@ -47,12 +47,12 @@ class DataCreator:
                     assert len(timetags) == len(quotes), f'{md_date}: {mkt_name}: {quote_class} has misaligned timetags and quotes'
                     for i in range(len(timetags)):
                         trait_values = dict(
-                            _replace        = True,
-                            md_origin_name  = md_origin_name,
-                            mkt_name        = mkt_name,
-                            md_date         = md_date,
-                            snapshot        = snapshot,
-                            quote           = quotes[i]
+                            _replace            = True,
+                            md_provider_name    = md_provider_name,
+                            mkt_name            = mkt_name,
+                            md_date             = md_date,
+                            snapshot            = snapshot,
+                            quote               = quotes[i]
                         )
                         if timetags[i]:
                             trait_values[timetag_tag] = timetag_class_or_fn(timetags[i]) if timetag_class_or_fn else timetags[i]

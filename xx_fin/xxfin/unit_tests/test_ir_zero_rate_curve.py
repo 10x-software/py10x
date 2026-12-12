@@ -36,7 +36,7 @@ def test_zero_rate_curve_cxx_vs_py(use_cxx, cxx_or_py_zero_rate_curve, monkeypat
     if not use_cxx:
         pytest.skip('compares the cxx bootstrap to py on the same (cxx) curve class')
 
-    zrc = ZeroRateCurve(mkt_name = mkt_name, **PricingContext.current().md_basis)
+    zrc = ZeroRateCurve(**PricingContext.current().id_values_for_synthetic(mkt_name))
 
     py_dates_values  = _bootstrap(zrc, py_zrc_bootstrap,  monkeypatch, swaps_only)
     cxx_dates_values = _bootstrap(zrc, cxx_zrc_bootstrap, monkeypatch, swaps_only)
@@ -51,9 +51,9 @@ def test_zero_rate_curve_cxx_vs_py(use_cxx, cxx_or_py_zero_rate_curve, monkeypat
 def test_zero_rate_curve_vs_quantlib(mkt_name):
     from xxfin.ir_zero_rate_curve_ql import ZeroRateCurveQL
 
-    md_basis    = PricingContext.current().md_basis
-    native      = ZeroRateCurve(  mkt_name = mkt_name, **md_basis).payload
-    ql          = ZeroRateCurveQL(mkt_name = mkt_name, **md_basis).payload
+    pc          = PricingContext.current()
+    native      = ZeroRateCurve(**pc.id_values_for_synthetic(mkt_name)).payload
+    ql          = ZeroRateCurveQL(**pc.id_values_for_synthetic(mkt_name)).payload
 
     #-- the same pillars: deposits' end dates and swaps' last pay dates
     assert native.dates == ql.dates
@@ -79,12 +79,12 @@ def test_native_bootstrap_is_the_default():
 def test_selected_curve_builder_reaches_call_sites():
     pc  = PricingContext.current()
     cf  = CcyForward.existing_instance(denominated = Ccy('USD'), end_date = date(2026, 8, 4))
-    fxc = FXForwardCurve(mkt_name = 'GBP/USD', **pc.md_basis)
+    fxc = FXForwardCurve(**pc.id_values_for_synthetic('GBP/USD'))
 
     assert ZeroRateCurve.selected_class() is ZeroRateCurveQL
     assert type(cf.disc_curve) is ZeroRateCurveQL
     assert type(fxc.funding_disc_curve) is ZeroRateCurveQL
 
     #-- QuantLib reproduces the native pillars (test_zero_rate_curve_vs_quantlib), so the price must not move
-    native = ZeroRateCurve(mkt_name = 'SOFR', **pc.md_basis).payload
+    native = ZeroRateCurve(**pc.id_values_for_synthetic('SOFR')).payload
     assert cf.price == pytest.approx(native.discount_factor(cf.end_date, pc.md_date), abs = 1.e-10)

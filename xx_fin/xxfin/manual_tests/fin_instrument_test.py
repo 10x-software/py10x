@@ -19,7 +19,6 @@ if __name__ == '__main__':
 
 
     pc          = PricingContext.current()
-    md_basis    = pc.md_basis
 
     usd_cu = CcyUnit.existing_instance(denominated = Ccy('USD'))
     gbp_cu = CcyUnit.existing_instance(denominated = Ccy('GBP'))
@@ -38,43 +37,43 @@ if __name__ == '__main__':
     gbp_cf_2y   = CcyForward.existing_instance(denominated = Ccy('GBP'), end_date = d2y_gb)
     gbp_cf_3y   = CcyForward.existing_instance(denominated = Ccy('GBP'), end_date = d3y_gb)
 
-    gbp_fxc = FXForwardCurveSimple(mkt_name = 'GBP/USD', **md_basis)
-    cad_fxc = FXForwardCurveSimple(mkt_name = 'USD/CAD', **md_basis)
+    gbp_fxc = FXForwardCurveSimple(**pc.id_values_for_synthetic('GBP/USD'))
+    cad_fxc = FXForwardCurveSimple(**pc.id_values_for_synthetic('USD/CAD'))
 
-    usd_zrc = ZeroRateCurve(mkt_name = 'SOFR',  **md_basis)
-    gbp_zrc = ZeroRateCurve(mkt_name = 'SONIA', **md_basis)
-    cad_zrc = ZeroRateCurve(mkt_name = 'CORRA', **md_basis)
+    usd_zrc = ZeroRateCurve(**pc.id_values_for_synthetic('SOFR'))
+    gbp_zrc = ZeroRateCurve(**pc.id_values_for_synthetic('SONIA'))
+    cad_zrc = ZeroRateCurve(**pc.id_values_for_synthetic('CORRA'))
 
     sofr_cash_depos = [
-        IRCashDepositQuotable.existing_instance(tenor = RDate('1B'),  mkt_name = 'SOFR', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('1W'),  mkt_name = 'SOFR', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('1M'),  mkt_name = 'SOFR', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('3M'),  mkt_name = 'SOFR', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('6M'),  mkt_name = 'SOFR', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('9M'),  mkt_name = 'SOFR', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'SOFR', **md_basis),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('1B'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('1W'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('1M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('3M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('6M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('9M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
     ]
     sofr_swaps      = [
-        IRSwapQuotable.existing_instance(tenor = RDate('5Y'),   mkt_name = 'SOFR', **md_basis),
-        IRSwapQuotable.existing_instance(tenor = RDate('10Y'),  mkt_name = 'SOFR', **md_basis),
-        IRSwapQuotable.existing_instance(tenor = RDate('20Y'),  mkt_name = 'SOFR', **md_basis),
-        IRSwapQuotable.existing_instance(tenor = RDate('30Y'),  mkt_name = 'SOFR', **md_basis),
+        IRSwapQuotable.existing_instance(tenor = RDate('5Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
+        IRSwapQuotable.existing_instance(tenor = RDate('10Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
+        IRSwapQuotable.existing_instance(tenor = RDate('20Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
+        IRSwapQuotable.existing_instance(tenor = RDate('30Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
     ]
 
     sonia_cash_depos    = [
-        IRCashDepositQuotable.existing_instance(tenor = RDate('1B'),  mkt_name = 'SONIA', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('1W'),  mkt_name = 'SONIA', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('1M'),  mkt_name = 'SONIA', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('3M'),  mkt_name = 'SONIA', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('6M'),  mkt_name = 'SONIA', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('9M'),  mkt_name = 'SONIA', **md_basis),
-        IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'SONIA', **md_basis),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('1B'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('1W'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('1M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('3M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('6M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('9M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+        IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), **pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
     ]
     sonia_swaps         = [
-        IRSwapQuotable.existing_instance(tenor = RDate('5Y'),   mkt_name = 'SONIA', **md_basis),
-        IRSwapQuotable.existing_instance(tenor = RDate('10Y'),  mkt_name = 'SONIA', **md_basis),
-        IRSwapQuotable.existing_instance(tenor = RDate('20Y'),  mkt_name = 'SONIA', **md_basis),
-        IRSwapQuotable.existing_instance(tenor = RDate('30Y'),  mkt_name = 'SONIA', **md_basis),
+        IRSwapQuotable.existing_instance(tenor = RDate('5Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
+        IRSwapQuotable.existing_instance(tenor = RDate('10Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
+        IRSwapQuotable.existing_instance(tenor = RDate('20Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
+        IRSwapQuotable.existing_instance(tenor = RDate('30Y'), **pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
     ]
 
     mkt_ir_deps_cases = [
@@ -134,30 +133,30 @@ if __name__ == '__main__':
                 # print(f'\t{dates}')
                 # print(f'\t{quotables}')
 
-    gbp_fx_spot = FXSpotQuotable(mkt_name = 'GBP/USD', **md_basis)
+    gbp_fx_spot = FXSpotQuotable(**pc.id_values_for_quotable(FXSpotQuotable, 'GBP/USD'))
     gbp_fx_fwds = [
-        FXForwardQuotable.existing_instance(tenor = RDate('1B'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('1W'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('1M'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('3M'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('6M'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('9M'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('2Y'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('5Y'),  mkt_name = 'GBP/USD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('20Y'), mkt_name = 'GBP/USD', **md_basis),
+        FXForwardQuotable.existing_instance(tenor = RDate('1B'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('1W'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('1M'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('3M'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('6M'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('9M'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('12M'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('2Y'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('5Y'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('20Y'), **pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
     ]
 
-    cad_fx_spot = FXSpotQuotable(mkt_name = 'USD/CAD', **md_basis)
+    cad_fx_spot = FXSpotQuotable(**pc.id_values_for_quotable(FXSpotQuotable, 'USD/CAD'))
     cad_fx_fwds = [
-        FXForwardQuotable.existing_instance(tenor = RDate('1W'),  mkt_name = 'USD/CAD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('1M'),  mkt_name = 'USD/CAD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('3M'),  mkt_name = 'USD/CAD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('6M'),  mkt_name = 'USD/CAD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('9M'),  mkt_name = 'USD/CAD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'USD/CAD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('2Y'),  mkt_name = 'USD/CAD', **md_basis),
-        FXForwardQuotable.existing_instance(tenor = RDate('5Y'),  mkt_name = 'USD/CAD', **md_basis),
+        FXForwardQuotable.existing_instance(tenor = RDate('1W'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('1M'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('3M'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('6M'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('9M'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('12M'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('2Y'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+        FXForwardQuotable.existing_instance(tenor = RDate('5Y'), **pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
     ]
 
     ## last ccy = denom

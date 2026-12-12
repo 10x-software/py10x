@@ -111,17 +111,17 @@ not something `LifecycleOutcome` enforces itself — it stays a plain value.
 
 ```python
 pc = PricingContext.current()
-coll_name = f'{PyClass.name(LifecycleOutcome)}/{pc.mkt_data_provider_name}/{pc.snapshot.name}/{pc.md_date.isoformat()}'
+coll_name = f'{PyClass.name(LifecycleOutcome)}/{pc.md_source_name}/{pc.snapshot}/{pc.md_date.isoformat()}'
 outcome = LifecycleOutcome(instrument = inst, reason = {...}, automatic = ..., _collection_name = coll_name)
 ```
 
 Four path segments: canonical class name (`PyClass.name(...)`, not a hand-typed string — stays correct through
 any future rename via the same `PackageRefactoring`-aware machinery used elsewhere in `core_10x`) / market-data
-provider / snapshot / evaluation date.
+source / snapshot / evaluation date.
 
-`<pricing_context_type>` deliberately = `mkt_data_provider_name` + `snapshot` only — **not** `pricing_mode`
+`<pricing_context_type>` deliberately = `md_source_name` + `snapshot` only — **not** `pricing_mode`
 (`PRICING` vs `MKT_RISK`). `pricing_mode` describes *why* a pricing run is happening, not *what market data* a
-lifecycle firing decision depends on; the same `(provider, snapshot, date)` must produce the identical outcome
+lifecycle firing decision depends on; the same `(source, snapshot, date)` must produce the identical outcome
 regardless of mode, so partitioning by mode would wrongly split what's actually the same determination.
 
 `custom_collection = True` is required on the class for `_collection_name` to be an accepted constructor kwarg at

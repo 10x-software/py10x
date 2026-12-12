@@ -1,43 +1,68 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Self
 
 import numpy
-from core_10x.exec_control import BTP, BoundTrait, GraphDeps
+from core_10x.exec_control import BTP, GRAPH_OFF, BoundTrait, GraphDeps
 from core_10x.rc import RC_TRUE
 from core_10x.trait_filter import f
-from core_10x.traitable import Bundle
-from core_10x.xnone import XNone
+from core_10x.traitable import RC, RT, Bundle, M, T
 from xxcommon.curve import DateCurve
 from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
 
-from xxfin.md_source import MdSource
-from xxfin.mkt_data_basis import RC, RT, M, MktDataBasis, T
+from xxfin.md_basis import MdBasis
+from xxfin.md_source import MdProvider
+from xxfin.pricing_context import PricingContext
 
 if TYPE_CHECKING:
     from xxfin.mkt_adaptor import MktDataAdaptor
 
 
 #-- TODO: do we need ASSET_CLASS/typename?
-class MktQuotable(MktDataBasis):
-    start_date: date    = RT()
-    end_date: date      = RT()
+class MktQuotable(MdBasis):
+    md_provider_name: str   = T(T.ID | T.NOT_EMPTY)     // 'the name of the MdProvider it comes from'
 
-    pay_date: date      = RT()
+    start_date: date        = RT()
+    end_date: date          = RT()
+
+    pay_date: date          = RT()
 
     def pay_date_get(self) -> date:
         return self.mkt_conventions.pay_date(self.end_date)
 
-    def md_origin_name_get(self) -> str:
-        return MdSource.existing_instance(name = self.md_source_name).provider_name(type(self), self.mkt_name)
+    @classmethod
+    def existing_instance(cls, _throw: bool = True, **trait_values) -> Self:
+        """Returns the stored quote. If it is missing and the current pricing context is INGESTING, returns the quote ingested from its provider and saved."""
+        q = super().existing_instance(_throw = False, **trait_values)
+        if q is not None:
+            return q
 
-    def md_source_name_get(self) -> str:
-        return XNone    #-- many sources may route to one provider
+        pc = PricingContext.s_current_pc
+        if pc and pc.is_ingesting():
+            q = cls.ingested_instance(**trait_values)
+            if q is not None:
+                return q
 
-    def md_basis_source_name(self) -> str:
-        raise AssertionError(f'{self.__class__}: a quote has no source to hand on (many sources may route to its provider)')
+        if _throw:
+            raise ValueError(f'Instance does not exist: {cls}({trait_values})')
+
+        return None
+
+    @classmethod
+    def ingested_instance(cls, **trait_values) -> Self:
+        """Returns the quote filled from its provider's raw data and saved; None if the snapshot is not ingested or a ticker has no record."""
+        #-- in a scope of its own: a quote that cannot be filled must not stay in memory, where the next request would find it
+        with GRAPH_OFF():
+            q           = cls(**trait_values)
+            md_provider = MdProvider.existing_instance(name = q.md_provider_name)
+            missing     = md_provider.ingest(q, q.md_date, q.snapshot)
+            if missing is None or missing:
+                return None
+
+            q.save().throw()
+
+        return super().existing_instance(**trait_values)
 
     s_leaf_trait_names = set()
     def __init_subclass__(cls, leaf_traits: tuple = None, inherit_leaf_traits = True, **kwargs):
@@ -70,9 +95,10 @@ class MktDeps(GraphDeps):
         super().__init__(graph, bound_trait, inputs_spec)
 
 
-class QuotableOverride(Bundle, MktDataBasis):
-    s_id_override_attr                  = 'md_date'
+class QuotableOverride(Bundle, MdBasis):
+    s_id_override_attr = 'md_date'
 
+    md_provider_name: str               = T(T.ID | T.NOT_EMPTY)     // 'the name of the MdProvider of the quote it overrides'
     quotable_class: type[MktQuotable]   = T(T.ID)
 
     @classmethod
@@ -85,7 +111,7 @@ class QuotableOverride(Bundle, MktDataBasis):
         overrides       = (
             cls.new_or_update(
                 quotable_class=quotable_class,
-                **cls.id_values(quotable) | {'md_date': dt},
+                **quotable.id_trait_values(md_date = dt),
                 **kwargs
             ) for dt in dt_range
         )
@@ -97,18 +123,12 @@ class QuotableOverride(Bundle, MktDataBasis):
             RC(True)
         )
 
-    @staticmethod
-    def id_values(quotable: MktQuotable):
-        """The values of the quote's ID: ID_LIKE traits are left out, they are not in it."""
-        id_like = T.ID_LIKE.value()
-        return {t.name: quotable.get_value(t.name) for t in type(quotable).traits(flags_on = T.ID) if t.flags & id_like != id_like}
-
     @classmethod
     def find(cls, quotable: MktQuotable):
         found = cls.load_many(
             f(
                 f(
-                    f(**cls.id_values(quotable)),
+                    f(**quotable.id_trait_values()),
                     quotable.s_dir,
                 ),
                 quotable_class = quotable.__class__,
@@ -126,7 +146,7 @@ class QuotableOverride(Bundle, MktDataBasis):
 
     def quotes(self, quotable, adaptor):
         return [
-            adaptor.fill(self.quotable_class(**self.id_values(quotable) | {self.s_id_override_attr: value})).quote
+            adaptor.fill(quotable.morph(**{self.s_id_override_attr: value})).quote
             for value in self.id_override_attr_values(quotable) if value
         ]
 

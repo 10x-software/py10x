@@ -16,7 +16,7 @@ def run():
         for pc in PricingContext.load_many(f(md_source_name = 'XX_DEV')):
             for quotable_class, stub in mqs.quotable_class_and_stubs_generator(pc.md_date):
                 #-- unknown: FX spot has no tenor
-                dev_q = quotable_class.existing_instance(mkt_name = mqs.mkt_name, **stub, **pc.md_basis, _throw = False, _ignore_unknown_traits = True)
+                dev_q = quotable_class.existing_instance(**stub, **pc.id_values_for_quotable(quotable_class, mqs.mkt_name), _throw = False, _ignore_unknown_traits = True)
                 if dev_q:
                     adaptor_cls                     = MktDataAdaptor.adaptor(quotable_class, provider_name = 'BBG')
                     ticker                          = adaptor_cls.ticker(dev_q)

@@ -2,13 +2,14 @@
 
 The design of how market data gets from a physical source (a relational table, a vendor API) into
 `MktQuotable` instances, and how a `PricingContext` finds them. It was agreed by interview on
-2026-12-07. No code has been written for it yet.
+2026-12-07 and revised on 2026-12-12. The last section says what is applied.
 
 ## The problem
 
-`PricingContext.mkt_data_provider_name` (for example `XX_DEV`) only names a set of stored quotes. It
-is used after ingestion, to find them. Nothing links that name to where the quotes come from, so the
-code that fills quotes has the vendor typed in by hand: `MktDataAdaptor.adaptor(q_cls, provider_name = 'BBG')`.
+`PricingContext.mkt_data_provider_name` (for example `XX_DEV`) only named a set of stored quotes. It
+was used after ingestion, to find them. Nothing linked that name to where the quotes come from, so
+the code that filled quotes had the vendor typed in by hand:
+`MktDataAdaptor.adaptor(q_cls, provider_name = 'BBG')`.
 
 ## The parts
 
@@ -25,9 +26,9 @@ An adapter only translates. It reads nothing.
 - It must not assume that a quote has a single `quote` value. Vol quotables and vol surfaces will
   come.
 
-A provider holds one adapter class, for example `BbgAdapter`. The adapter for a particular quotable
+A provider holds one adapter class, for example `BbgMdAdapter`. The adapter for a particular quotable
 class is found from it by naming convention, with `PyClass.find_related_class`, as today. For
-`CmMonthlyFutureQuotable` that is `CmMonthlyFutureQuotableBbgAdapter`.
+`IRSwapQuotable` that is `IRSwapQuotableBbgMdAdapter` in `xxfin/bbg/ir_swap_quotable_bbg.py`.
 
 If the adapter cannot translate a quote, an `AssertionError` is raised: the code is wrong or missing.
 That covers a quotable class with no adapter class, and a market the adapter does not cover (today,
@@ -40,8 +41,11 @@ Its traits:
 
 - the `MdAdapter` class;
 - an `MdReader`, embedded (`T.EMBEDDED`) and required;
-- the snapshots it serves, `{CLOSE}` by default. A missing quote of another snapshot (for example
-  `MANUAL`) is simply missing: nothing is read and nothing is reported.
+- its snapshots, a dict from our snapshot name to the provider's own value for it: a ticker part
+  (`LDN_CLOSE` to `'CMPL'`), a column, or a time such as `'16:00'`.
+
+A snapshot that no provider serves, such as `MANUAL`, is an `MdSnapshot` with `ingested = False`. Its
+missing quote is simply missing: nothing is read and nothing is reported.
 
 A fixed data set, such as `XX_DEV` whose quotes were made by hand, is not a provider. Its quotes carry
 the name `'XX_DEV'`, but no provider has that name, so ingesting them throws: the provider lookup
@@ -74,33 +78,44 @@ Example, a source called 'Abu Dhabi': default 'Main BBG Table'; for the class
 
 ## How market data is identified
 
-Today `MktDataBasis.provider_name` is part of every quote's and every curve's ID. It is split by
-meaning:
+`MdBasis` (`xxfin/md_basis.py`) is the base of quotes and curves. Its ID traits are `mkt_name`,
+`md_date` and `snapshot`, the name of an `MdSnapshot` (`CLOSE` by default).
 
-- `MktDataBasis` keeps `mkt_name`, `md_date` and `snapshot`.
-- Quotes get `md_provider: str = T(T.ID)`, the provider's name: `MktQuotable`, and also
-  `QuotableOverride` and `CmHistMktQuoteSim`, which derive from `MktDataBasis` directly.
-- Curves get `md_source: MdSource = T(T.ID)`: `SyntheticMktDataWithoutMas` and everything below it.
-  A curve resolves each of its input quotes through its source, because one curve's inputs may come
-  from different providers (cash deposits and swaps of one SOFR curve; the base market of a spread
-  curve).
+- A quote adds `md_provider_name`, the name of the `MdProvider` it comes from: `MktQuotable`, and
+  also `QuotableOverride`. A quote never knows a source.
+- A curve adds `md_source_name`, the name of its `MdSource`: `SyntheticMktDataWithoutMas` and
+  everything below it. A curve resolves each of its input quotes through its source, because one
+  curve's inputs may come from different providers (cash deposits and swaps of one SOFR curve; the
+  base market of a spread curve).
 
-A quote holds the provider's name rather than a reference, so a fixed set such as `XX_DEV` needs no
-provider record (see MdProvider). A curve's `md_source` is a reference to the stored record. A probe
-confirmed that py10x supports a reference in an ID trait: the ID holds the record's own ID.
+Both hold names, not references, so a fixed set such as `XX_DEV` needs no provider record (see
+MdProvider).
 
-## PricingContext
+## PricingContext and other consumers
 
-- `mkt_data_provider_name` becomes `md_source: MdSource`.
-- `md_basis` becomes a method, `pc.md_basis(md_cls, mkt_name)`. Each class supplies its own part,
-  through a class method declared in `MktDataBasis`: `MktQuotable` adds the provider it gets from the
-  source, and `SyntheticMktDataWithoutMas` adds the source itself. Once a quote is created with that
-  basis, its own `md_basis` behaves as today.
-- `PRICING_MODE` becomes `EnumBits`, with the flags `PRICING`, `MKT_RISK`, `INGESTING` and `REFRESH`.
-  For example, `MKT_RISK | INGESTING` is a risk run that ingests what it misses. Stored contexts stay
-  readable, because a named constant is stored by its name.
+A context holds `md_source_name`, `md_date` and `snapshot`. It is not an `MdBasis`: it has no market,
+and its `md_date` is changed on a live context (P&L explain).
+
+Whatever asks for market data mixes in `MdConsumer` (`xxfin/md_source.py`): a pricing context and a
+curve. It gives the ID values of what is asked for, in the consumer's own setting:
+
+- `id_values_for_quotable(quotable_cls, mkt_name)`: `mkt_name`, `md_date`, `snapshot` and
+  `md_provider_name`. A quote is asked for with
+  `QCls.existing_instance(**stub, **consumer.id_values_for_quotable(QCls, mkt_name))`. The same
+  values filter `load_many` when many quotes are loaded in one query.
+- `id_values_for_synthetic(mkt_name)`: `mkt_name`, `md_source_name`, `md_date` and `snapshot`. A
+  curve is built with `Cls(**consumer.id_values_for_synthetic(mkt_name))`.
+- `md_provider_name_for(quotable_cls, mkt_name)`: the one place where a source is resolved to a
+  provider. A quote of another date or snapshot is asked for with its values spelled out and
+  `md_provider_name = consumer.md_provider_name_for(QCls, mkt_name)`.
+
+`PRICING_MODE` is an `EnumBits`, with the flags `PRICING`, `MKT_RISK`, `INGESTING` and `REFRESH`. For
+example, `MKT_RISK | INGESTING` is a risk run that ingests what it misses. Stored contexts stay
+readable, because a named constant is stored by its name.
 
 ## What `MktQuotable.existing_instance()` does in each mode
+
+The mode is the current pricing context's. With no current context a lookup behaves as in PRICING.
 
 **PRICING (no ingesting).** A quote in the store is returned. A missing quote throws. The explicit
 opt-out is `_throw = False`, for lookups where a miss is normal: `MANUAL` snapshot lookups, history
@@ -159,3 +174,13 @@ feed the exceptions report.
 - TODO (potential): a reader that takes a list of symbols. A batch would enter at
   `MdSource.ingest(quotables)`, which groups the quotes by provider and calls each provider's
   `ingest` with its group; a curve could then ingest all its missing inputs at once.
+- Ingesting inside a `Scenario`: py10x refuses a save there, and P&L explain prices inside Scenarios.
+- The rule for the `MANUAL` snapshot and its overrides.
+
+## What is applied (2026-12-12)
+
+- Applied: the parts (`xxfin/md_source.py`, `xxfin/bbg/`), how market data is identified, the
+  consumers, and the PRICING and INGESTING modes. An ingest runs in a scope of its own, so a quote
+  that cannot be filled does not stay in memory; the saved quote is then returned from the store.
+- Not yet applied: REFRESH, collecting the misses, the override first when ingesting, `XX_TEST` as a
+  BBG provider, retiring `MktQuotableSaver`.

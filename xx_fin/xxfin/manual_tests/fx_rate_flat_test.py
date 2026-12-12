@@ -17,7 +17,7 @@ if __name__ == '__main__':
     snapshot        = pc.snapshot
 
     print('=== test_quoted_cross_rate ===')
-    for cross, (dates, rates) in quotes(crosses, md_source_name, md_date, snapshot).items():
+    for cross, (dates, rates) in quotes(crosses, pc).items():
         for d, r in zip(dates, rates):
             calc = FxRate.quoted_cross_rate(CcyCross.existing_instance(cross = cross), d, md_source_name, md_date, snapshot)
             assert abs(r - calc) < 1e-6, f'{cross} {d}: {r} != {calc}'
@@ -39,7 +39,7 @@ if __name__ == '__main__':
     print('OK')
 
     print('=== test_rate_q ===')
-    for cross, (dates, rates) in quotes(crosses, md_source_name, md_date, snapshot).items():
+    for cross, (dates, rates) in quotes(crosses, pc).items():
         fxr_obj = FxRate(cross_name = cross)
         for d, r in zip(dates, rates):
             calc = fxr_obj.rate(d)

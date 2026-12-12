@@ -3,13 +3,14 @@ from dataclasses import dataclass
 import duckdb
 import pytest
 from core_10x.environment_variables import EnvVars
+from core_10x.exec_control import GRAPH_ON
 from core_10x.traitable import NamedRelDbResource, Traitable
 from xxcommon.rdate import RDate
 from xxfin.bbg.bbg_base_md_adapters import BbgMdAdapter
 from xxfin.bbg.ir_swap_quotable_bbg import IRSwapQuotableBbgMdAdapter
 from xxfin.ir_swap_quotable import IRSwapQuotable
 from xxfin.md_source import MdAdapter, MdProvider, MdReaderRelTable, MdSnapshot, MdSource
-from xxfin.pricing_context import PricingContext
+from xxfin.pricing_context import PRICING_MODE, PricingContext
 
 
 @dataclass
@@ -52,7 +53,7 @@ class SnapshotColumnMdAdapter(MdAdapter):
 
 @pytest.fixture
 def md_date():
-    return PricingContext.current().md_basis['md_date']
+    return PricingContext.current().md_date
 
 
 @pytest.fixture
@@ -82,7 +83,7 @@ def reader(table_name: str, **kwargs) -> MdReaderRelTable:
 
 
 def sofr_5y() -> IRSwapQuotable:
-    return IRSwapQuotable(mkt_name = 'SOFR', tenor = RDate('5Y'), **PricingContext.current().md_basis)
+    return IRSwapQuotable(tenor = RDate('5Y'), **PricingContext.current().id_values_for_quotable(IRSwapQuotable, 'SOFR'))
 
 
 #===================================================================================================================================
@@ -170,7 +171,7 @@ def bbg_provider() -> MdProvider:
 
 def test_ingest_no_record_returns_the_missing_ticker_and_fills_nothing(md_db, md_date, monkeypatch):
     monkeypatch.setattr(IRSwapQuotableBbgMdAdapter, 'fill_single', classmethod(lambda cls, *args: pytest.fail('filled')))
-    q = IRSwapQuotable(mkt_name = 'SONIA', tenor = RDate('5Y'), **PricingContext.current().md_basis)
+    q = IRSwapQuotable(tenor = RDate('5Y'), **PricingContext.current().id_values_for_quotable(IRSwapQuotable, 'SONIA'))
     assert bbg_provider().ingest(q, md_date, 'CLOSE') == ['BPSWS5 Curncy']
 
 
@@ -222,3 +223,87 @@ def test_provider_name_by_a_base_class():
 
     source = MdSource(name = 'Test Source', default_provider = 'Main', provider_by_class = {FakeQuotable: 'Fakes'}, _update = True)
     assert source.provider_name(SubFakeQuotable, 'SOFR') == 'Fakes'
+
+
+#===================================================================================================================================
+#   MktQuotable.existing_instance by the pricing mode
+#===================================================================================================================================
+
+
+def switch_to_test_source(pricing_mode: PRICING_MODE) -> PricingContext:
+    """Switches the current context, in memory, to a source served by the test provider."""
+    MdSource(name = 'Test Source', default_provider = 'Test BBG Table', _update = True)
+    bbg_provider()
+    pc                  = PricingContext.current()
+    pc.md_source_name   = 'Test Source'
+    pc.pricing_mode     = pricing_mode
+    return pc
+
+
+def swap_5y_values(pc: PricingContext, mkt_name: str) -> dict:
+    return dict(tenor = RDate('5Y'), **pc.id_values_for_quotable(IRSwapQuotable, mkt_name))
+
+
+def test_pricing_modes_combine():
+    pc = PricingContext.current()
+    assert not pc.is_ingesting()
+
+    for mode in (PRICING_MODE.MKT_RISK, PRICING_MODE.PRICING | PRICING_MODE.MKT_RISK):
+        pc.pricing_mode = mode
+        assert not pc.is_ingesting()
+
+    for mode in (PRICING_MODE.INGESTING, PRICING_MODE.MKT_RISK | PRICING_MODE.INGESTING, PRICING_MODE.INGESTING | PRICING_MODE.REFRESH):
+        pc.pricing_mode = mode
+        assert pc.is_ingesting()
+
+
+def test_a_combined_pricing_mode_is_stored_and_loaded(md_date):
+    mode    = PRICING_MODE.MKT_RISK | PRICING_MODE.INGESTING
+    pc      = PricingContext(name = 'Test Combined Mode', md_source_name = 'XX_DEV', md_date = md_date, pricing_mode = mode, _update = True)
+    pc.save().throw()
+    try:
+        with GRAPH_ON():
+            loaded = PricingContext.existing_instance(name = 'Test Combined Mode')
+            assert loaded.pricing_mode == mode
+            assert loaded.is_ingesting()
+    finally:
+        pc.delete().throw()
+
+
+def test_a_missing_quote_throws_in_pricing_mode(md_db):
+    pc = switch_to_test_source(PRICING_MODE.PRICING)
+    with pytest.raises(ValueError, match = 'Instance does not exist'):
+        IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR'))
+
+    assert IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SOFR')) is None
+
+
+def test_a_missing_quote_is_ingested_and_saved_in_ingesting_mode(md_db, monkeypatch):
+    pc  = switch_to_test_source(PRICING_MODE.MKT_RISK | PRICING_MODE.INGESTING)
+    q   = IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR'))
+    try:
+        assert q.quote == 0.0384
+        assert q.md_provider_name == 'Test BBG Table'
+        assert IRSwapQuotable.exists_in_store(q.id())
+
+        #-- a stored quote is returned as it is: the raw data is not read again
+        monkeypatch.setattr(MdProvider, 'ingest', lambda *args: pytest.fail('ingested again'))
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.0384
+    finally:
+        q.delete().throw()
+
+
+def test_a_quote_with_no_raw_record_is_missing_in_ingesting_mode(md_db):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING)
+    with pytest.raises(ValueError, match = 'Instance does not exist'):
+        IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SONIA'))
+
+    #-- nothing is left in memory for the next request to find
+    assert IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SONIA')) is None
+    pc.pricing_mode = PRICING_MODE.PRICING
+    assert IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SONIA')) is None
+
+
+def test_a_quote_of_a_snapshot_not_ingested_is_missing_in_ingesting_mode(md_db):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING)
+    assert IRSwapQuotable.existing_instance(_throw = False, **(swap_5y_values(pc, 'SOFR') | dict(snapshot = 'MANUAL'))) is None

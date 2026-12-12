@@ -2,18 +2,21 @@ from __future__ import annotations
 
 from datetime import date
 
-from core_10x.named_constant import Enum
+from core_10x.named_constant import EnumBits
 from core_10x.rc import RC
 from core_10x.traitable import RT, T, Traitable
 
+from xxfin.md_source import MdConsumer
 from xxfin.xxfin_env_vars import XXFinEnvVars
 
 
-class PRICING_MODE(Enum):
+class PRICING_MODE(EnumBits):
     PRICING     = ()
     MKT_RISK    = ()
+    INGESTING   = ()    #-- a missing quote is ingested from its provider and saved
+    REFRESH     = ()
 
-class SimplePricingContext(Traitable):
+class SimplePricingContext(Traitable, MdConsumer):
     """
     Trivial pricing context - it's not recommended for a real portfolio (more complex and realistic PC would use at least its own
     Cache Layer).
@@ -23,10 +26,12 @@ class SimplePricingContext(Traitable):
     md_source_name: str         = T(T.NOT_EMPTY)       // 'an MdSource name, e.g. XX_DEV'
     md_date: date               = T(T.NOT_EMPTY)       // 'Mkt Data Date'
     snapshot: str               = T('CLOSE')           // 'an MdSnapshot name, e.g. CLOSE'
-    pricing_date: date          = RT()                 // 'the date present values are taken to; md_date by default (not part of md_basis: the mkt data is the same)'
+    pricing_date: date          = RT()                 // 'the date present values are taken to; md_date by default (the mkt data is the same)'
     fixings_date: date          = RT()                 // 'fixings are actual up to this date (incl.), projected from the fwd curves in effect after it; md_date by default'
 
-    md_basis: dict              = RT()  #-- TODO: EVAL_ONCE | READ_ONLY ?
+    def is_ingesting(self) -> bool:
+        """Returns True if a missing quote is ingested from its provider."""
+        return bool(self.pricing_mode.value & PRICING_MODE.INGESTING.value)
 
     def pricing_date_get(self) -> date:
         return self.md_date
@@ -46,13 +51,6 @@ class SimplePricingContext(Traitable):
         if d > self.pricing_date:
             return RC(False, f'fixings_date {d} must not be after pricing_date {self.pricing_date}')
         return self.raw_set_trait_value(trait, d)
-
-    def md_basis_get(self) -> dict:
-        return dict(
-            md_source_name  = self.md_source_name,
-            md_date         = self.md_date,
-            snapshot        = self.snapshot,
-        )
 
     s_current_pc = None
     @classmethod

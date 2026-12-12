@@ -41,7 +41,7 @@ if __name__ == '__main__':
         dates       = []
         rates       = []
         rdates      = []
-        spotrate    = FXSpotQuotable(mkt_name = cross, md_source_name = md_source_name, md_date = md_date, snapshot = snapshot).quote
+        spotrate    = FXSpotQuotable(**pc.id_values_for_quotable(FXSpotQuotable, cross)).quote
         dates.append(spotdate)
         rates.append(spotrate)
         rdates.append('spot')
@@ -50,8 +50,7 @@ if __name__ == '__main__':
         for rd in rdates:
             d = rd.apply(spotdate, cal, roll) if rd.symbol() != '1B' else rd.apply(md_date, cal, roll)
             dates.append(d)
-            r = FXForwardQuotable(mkt_name = cross, tenor = rd, md_source_name = md_source_name, md_date = md_date,
-                                  snapshot = snapshot).quote
+            r = FXForwardQuotable(tenor = rd, **pc.id_values_for_quotable(FXForwardQuotable, cross)).quote
             rates.append(r)
             print(f'{cross} - {rd}/{d} - quoted: {r}')
         rdates.insert(0, 'spot')
