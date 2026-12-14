@@ -1,5 +1,5 @@
 # Generated from uv.lock by `xx-constraints compile` (uv export). Do not edit by hand.
-aadc==2.26.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+aadc==2.41.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
 adbc-driver-manager==1.13.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
@@ -38,7 +38,7 @@ beautifulsoup4==4.15.0 ; python_full_version >= '3.11.5' and sys_platform != 'em
     # via yfinance
 blessed==1.53.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via revel
-blpapi==3.26.10.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+blpapi==3.26.11.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-fin-base
 boolean-py==5.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via license-expression
@@ -90,7 +90,7 @@ cryptography==50.0.2 ; python_full_version >= '3.11.5' and sys_platform != 'emsc
     #   secretstorage
 cssutils==2.15.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rio-ui
-curl-cffi==0.17.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+curl-cffi==0.17.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via yfinance
 cycler==0.12.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via matplotlib
@@ -134,7 +134,7 @@ ibis-framework==12.0.0 ; python_full_version >= '3.11.5' and sys_platform != 'em
     # via py10x-core
 identity-containers==1.1.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rio-ui
-idna==3.21 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+idna==3.22 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   anyio
     #   requests
@@ -221,7 +221,7 @@ multipart==2.0.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscript
     # via rio-ui
 mypy-extensions==1.2.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via isort
-narwhals==2.30.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+narwhals==2.31.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   rio-ui
     #   xbbg
@@ -286,7 +286,7 @@ pillow==13.0.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten
     # via
     #   matplotlib
     #   rio-ui
-platformdirs==4.14.9 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+platformdirs==4.15.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   licensecheck
     #   requests-cache
@@ -299,23 +299,24 @@ pluggy==1.7.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     #   hatchling
     #   pytest
     #   pytest-cov
+    #   pytest-xdist
 polars==2.2.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
 polars-runtime-32==2.2.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via polars
 propcache==0.5.4 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via yarl
-protobuf==7.36.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+protobuf==7.37.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via yfinance
 proxy-tools==0.1.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via pywebview
 psutil==7.2.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
-psycopg==3.3.9 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+psycopg==3.3.10 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
     #   ibis-framework
     #   py10x-core
-psycopg-binary==3.3.9 ; python_full_version >= '3.11.5' and implementation_name != 'pypy' and sys_platform != 'emscripten'
+psycopg-binary==3.3.10 ; python_full_version >= '3.11.5' and implementation_name != 'pypy' and sys_platform != 'emscripten'
     # via psycopg
 pyarrow==26.0.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via ibis-framework
@@ -338,7 +339,7 @@ pygments==2.21.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscript
     # via
     #   pytest
     #   rich
-pymongo==4.20.2 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+pymongo==4.20.3 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
 pyobjc-core==13.1 ; python_full_version >= '3.11.5' and sys_platform == 'darwin'
     # via
@@ -386,7 +387,7 @@ pytest-cov==7.1.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscrip
     # via py10x-core
 pytest-mock==3.17.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
-pytest-xdist==3.8.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+pytest-xdist==3.9.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-core
 python-dateutil==2.9.0.post0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
@@ -470,7 +471,7 @@ setuptools-scm==10.3.4 ; python_full_version >= '3.11.5' and sys_platform != 'em
     #   py10x-fin-base
 six==1.17.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via python-dateutil
-soupsieve==4.1.4 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+soupsieve==4.1.5 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via beautifulsoup4
 sqlglot==30.15.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via
@@ -544,13 +545,13 @@ uuid6==2025.0.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripte
     # via
     #   py10x-core
     #   py10x-kernel
-uv==0.13.13 ; python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten'
+uv==0.13.15 ; python_full_version >= '3.11.5' and python_full_version < '3.12' and sys_platform != 'emscripten'
     # via
     #   licensecheck
     #   py10x-core
 uvicorn==0.54.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rio-ui
-uvloop==0.23.0 ; python_full_version >= '3.11.5' and platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'emscripten' and sys_platform != 'win32'
+uvloop==0.24.0 ; python_full_version >= '3.11.5' and platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'emscripten' and sys_platform != 'win32'
     # via uvicorn
 vcs-versioning==2.6.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via setuptools-scm
@@ -568,7 +569,7 @@ webview-proc==0.1.0rc7 ; python_full_version >= '3.11.5' and sys_platform != 'em
     # via py10x-core
 win32-setctime==1.2.1 ; python_full_version >= '3.11.5' and sys_platform == 'win32'
     # via loguru
-xbbg==1.8.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
+xbbg==1.9.0 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via py10x-fin-base
 yarl==1.25.1 ; python_full_version >= '3.11.5' and sys_platform != 'emscripten'
     # via rio-ui
