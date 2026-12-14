@@ -107,6 +107,15 @@ public:
         return std::runtime_error(std::format("{}/{}: object {}:\n{}", std::string(class_name()), std::string(id_value()), str, current_stacktrace()));
     }
 
+    //-- why the object cannot be used in the current scope
+    std::runtime_error not_usable_error() const {
+        return runtime_error(
+            m_origin_cache
+                ? "not usable - origin cache is not reachable (made in another thread? share() its processor there, get_shared() it here)"
+                : "not usable - evicted from the cache"
+        );
+    }
+
     static py::object exogenous_id();
 
     void initialize(const py::dict &trait_values, bool replace_existing, bool update_existing, bool ignore_unknown_traits);
@@ -128,7 +137,8 @@ public:
         const auto proc = ThreadContext::current_traitable_proc();
         if (origin_cache_is(proc->default_cache()) || proc->cache()->is_descendent_of_origin(this))
             return m_origin_cache;
-        throw runtime_error("not usable - origin cache is not reachable (made in another thread? share() its processor there, get_shared() it here)");
+
+        throw not_usable_error();
     }
 
     //-- where an embedded object is stored, as the current scope knows it
@@ -163,6 +173,11 @@ public:
 
     py::object share(const bool accept_existing) {
         return ThreadContext::current_traitable_proc()->share_object(this, accept_existing);
+    }
+
+    //-- low-level: see the docstring in py10x_kernel.cpp
+    void evict_from_cache() {
+        ThreadContext::current_traitable_proc()->evict_object(this);
     }
 
     [[nodiscard]] BTrait* check_trait(const py::str& trait_name) const {
@@ -378,9 +393,9 @@ public:
     py::object          serialize_nx(bool embed);      //-- Nucleus' method
     py::list            serialize_id_traits();
     static py::dict     deserialize_id_traits(const BTraitableClass* cls, const py::object& serialized_data);
-    py::dict            id_trait_values(bool ignore_unknown_traits, const py::kwargs& override_id_traits) const;
+    py::dict            id_trait_values(bool ignore_unknown_traits, const py::kwargs& override_id_traits);
 
-    py::object          morph(bool ignore_unknown_traits, const py::kwargs& override_id_traits) const;
+    py::object          morph(bool ignore_unknown_traits, const py::kwargs& override_id_traits);
 
     static py::object   deserialize_object(const BTraitableClass* cls, const py::object& coll_name, const py::dict& serialized_data, bool reload = true);
     virtual void        deserialize_traits(const py::dict& trait_values);

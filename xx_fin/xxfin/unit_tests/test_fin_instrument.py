@@ -15,8 +15,7 @@ from xxfin.pricing_context import PricingContext
 
 class TestFinInstrument:
     def setup_method(self):
-        self.pc         = PricingContext.current()
-        self.md_basis   = self.pc.md_basis
+        self.pc = PricingContext.current()
 
         self.usd_cu = CcyUnit.existing_instance(denominated = Ccy('USD'))
         self.gbp_cu = CcyUnit.existing_instance(denominated = Ccy('GBP'))
@@ -36,69 +35,69 @@ class TestFinInstrument:
         self.gbp_cf_2y  = CcyForward.existing_instance(denominated = Ccy('GBP'), end_date = d2y_gb)
         self.gbp_cf_3y  = CcyForward.existing_instance(denominated = Ccy('GBP'), end_date = d3y_gb)
 
-        self.gbp_fxc = FXForwardCurveSimple(mkt_name = 'GBP/USD', **self.md_basis)
-        self.cad_fxc = FXForwardCurveSimple(mkt_name = 'USD/CAD', **self.md_basis)
+        self.gbp_fxc = FXForwardCurveSimple(**self.pc.id_values_for_synthetic('GBP/USD'))
+        self.cad_fxc = FXForwardCurveSimple(**self.pc.id_values_for_synthetic('USD/CAD'))
 
-        self.usd_zrc = ZeroRateCurve(mkt_name = 'SOFR', **self.md_basis)
-        self.gbp_zrc = ZeroRateCurve(mkt_name = 'SONIA', **self.md_basis)
-        self.cad_zrc = ZeroRateCurve(mkt_name = 'CORRA', **self.md_basis)
+        self.usd_zrc = ZeroRateCurve(**self.pc.id_values_for_synthetic('SOFR'))
+        self.gbp_zrc = ZeroRateCurve(**self.pc.id_values_for_synthetic('SONIA'))
+        self.cad_zrc = ZeroRateCurve(**self.pc.id_values_for_synthetic('CORRA'))
 
         self.sofr_cash_depos    = [
-            IRCashDepositQuotable.existing_instance(tenor = RDate('1B'), mkt_name = 'SOFR', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('1W'), mkt_name = 'SOFR', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('1M'), mkt_name = 'SOFR', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('3M'), mkt_name = 'SOFR', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('6M'), mkt_name = 'SOFR', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('9M'), mkt_name = 'SOFR', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'SOFR', **self.md_basis),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('1B'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('1W'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('1M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('3M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('6M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('9M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SOFR')),
         ]
         self.sofr_swaps         = [
-            IRSwapQuotable.existing_instance(tenor = RDate('5Y'), mkt_name = 'SOFR', **self.md_basis),
-            IRSwapQuotable.existing_instance(tenor = RDate('10Y'), mkt_name = 'SOFR', **self.md_basis),
-            IRSwapQuotable.existing_instance(tenor = RDate('20Y'), mkt_name = 'SOFR', **self.md_basis),
-            IRSwapQuotable.existing_instance(tenor = RDate('30Y'), mkt_name = 'SOFR', **self.md_basis),
+            IRSwapQuotable.existing_instance(tenor = RDate('5Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
+            IRSwapQuotable.existing_instance(tenor = RDate('10Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
+            IRSwapQuotable.existing_instance(tenor = RDate('20Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
+            IRSwapQuotable.existing_instance(tenor = RDate('30Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SOFR')),
         ]
 
         self.sonia_cash_depos   = [
-            IRCashDepositQuotable.existing_instance(tenor = RDate('1B'), mkt_name = 'SONIA', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('1W'), mkt_name = 'SONIA', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('1M'), mkt_name = 'SONIA', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('3M'), mkt_name = 'SONIA', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('6M'), mkt_name = 'SONIA', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('9M'), mkt_name = 'SONIA', **self.md_basis),
-            IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'SONIA', **self.md_basis),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('1B'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('1W'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('1M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('3M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('6M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('9M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
+            IRCashDepositQuotable.existing_instance(tenor = RDate('12M'), **self.pc.id_values_for_quotable(IRCashDepositQuotable, 'SONIA')),
         ]
         self.sonia_swaps        = [
-            IRSwapQuotable.existing_instance(tenor = RDate('5Y'),  mkt_name = 'SONIA', **self.md_basis),
-            IRSwapQuotable.existing_instance(tenor = RDate('10Y'), mkt_name = 'SONIA', **self.md_basis),
-            IRSwapQuotable.existing_instance(tenor = RDate('20Y'), mkt_name = 'SONIA', **self.md_basis),
-            IRSwapQuotable.existing_instance(tenor = RDate('30Y'), mkt_name = 'SONIA', **self.md_basis),
+            IRSwapQuotable.existing_instance(tenor = RDate('5Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
+            IRSwapQuotable.existing_instance(tenor = RDate('10Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
+            IRSwapQuotable.existing_instance(tenor = RDate('20Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
+            IRSwapQuotable.existing_instance(tenor = RDate('30Y'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SONIA')),
         ]
 
-        self.gbp_fx_spot = FXSpotQuotable(mkt_name = 'GBP/USD', **self.md_basis)
+        self.gbp_fx_spot = FXSpotQuotable(**self.pc.id_values_for_quotable(FXSpotQuotable, 'GBP/USD'))
         self.gbp_fx_fwds = [
-            FXForwardQuotable.existing_instance(tenor = RDate('1B'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('1W'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('1M'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('3M'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('6M'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('9M'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('2Y'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('5Y'),  mkt_name = 'GBP/USD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('20Y'), mkt_name = 'GBP/USD', **self.md_basis),
+            FXForwardQuotable.existing_instance(tenor = RDate('1B'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('1W'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('1M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('3M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('6M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('9M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('12M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('2Y'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('5Y'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('20Y'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')),
         ]
 
-        self.cad_fx_spot = FXSpotQuotable(mkt_name = 'USD/CAD', **self.md_basis)
+        self.cad_fx_spot = FXSpotQuotable(**self.pc.id_values_for_quotable(FXSpotQuotable, 'USD/CAD'))
         self.cad_fx_fwds = [
-            FXForwardQuotable.existing_instance(tenor = RDate('1W'),  mkt_name = 'USD/CAD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('1M'),  mkt_name = 'USD/CAD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('3M'),  mkt_name = 'USD/CAD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('6M'),  mkt_name = 'USD/CAD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('9M'),  mkt_name = 'USD/CAD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('12M'), mkt_name = 'USD/CAD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('2Y'),  mkt_name = 'USD/CAD', **self.md_basis),
-            FXForwardQuotable.existing_instance(tenor = RDate('5Y'),  mkt_name = 'USD/CAD', **self.md_basis),
+            FXForwardQuotable.existing_instance(tenor = RDate('1W'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('1M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('3M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('6M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('9M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('12M'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('2Y'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
+            FXForwardQuotable.existing_instance(tenor = RDate('5Y'), **self.pc.id_values_for_quotable(FXForwardQuotable, 'USD/CAD')),
         ]
 
         self.some_dates = [
@@ -140,8 +139,8 @@ class TestFinInstrument:
         # Deposit pillars are maturity dates. Swap pillars discount a coupon that stops
         # accruing at the period end and is paid on the settlement lag. Both must agree
         # with QuantLib's DepositRateHelper and OISRateHelper on the dev quotes.
-        ql_curve        = ZeroRateCurveQL(mkt_name = mkt, **self.md_basis).payload
-        native_curve    = ZeroRateCurve(mkt_name = mkt, **self.md_basis).payload
+        ql_curve        = ZeroRateCurveQL(**self.pc.id_values_for_synthetic(mkt)).payload
+        native_curve    = ZeroRateCurve(**self.pc.id_values_for_synthetic(mkt)).payload
         assert list(native_curve.dates) == list(ql_curve.dates)
         for d in native_curve.dates:
             assert native_curve.value(d) == pytest.approx(ql_curve.value(d), abs = 1e-8), d

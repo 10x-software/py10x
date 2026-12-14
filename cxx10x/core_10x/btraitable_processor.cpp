@@ -240,6 +240,24 @@ py::object BTraitableProcessor::share_object(BTraitable* obj, const bool accept_
     return PyLinkage::RC_TRUE();
 }
 
+void BTraitableProcessor::evict_object(BTraitable* obj) const {
+    ProcLock lock(mutex());
+    const auto& tid = obj->tid();
+    if (!tid.is_valid())
+        throw py::value_error("Cannot evict an object that has no ID yet");
+
+    const auto origin_cache = obj->origin_cache();
+    if (origin_cache != cache())
+        throw py::value_error(py::str("{}/{}: may be evicted only in the scope that made it").format(tid.cls()->name(), tid.id_value()));
+
+    //-- first: unlinking the nodes, which the removal does, does not invalidate what was computed from them
+    if (const auto oc = origin_cache->find_object_cache(tid))
+        oc->invalidate_nodes();
+
+    origin_cache->remove_object_cache(tid, true);
+    obj->set_origin_cache(nullptr);
+}
+
 void BTraitableProcessor::export_nodes() const {
     ProcLock lock(mutex());
     m_cache->export_nodes();

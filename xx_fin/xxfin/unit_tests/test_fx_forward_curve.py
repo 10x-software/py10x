@@ -10,8 +10,8 @@ from xxfin.fx_spot_fwd_quotable import FXForwardQuotable, FXSpotQuotable
 from xxfin.pricing_context import PricingContext
 
 
-def quotes(crosses, md_basis):
-    md_date = md_basis['md_date']
+def quotes(crosses, pc):
+    md_date = pc.md_date
 
     fxmas = FxForwardCurveMas.s_data_per_market
 
@@ -22,7 +22,7 @@ def quotes(crosses, md_basis):
 
         dates       = []
         rates       = []
-        spot_rate   = FXSpotQuotable(mkt_name = cross, **md_basis).quote
+        spot_rate   = FXSpotQuotable(**pc.id_values_for_quotable(FXSpotQuotable, cross)).quote
         dates.append(spot_date)
         rates.append(spot_rate)
 
@@ -32,7 +32,7 @@ def quotes(crosses, md_basis):
             if d == spot_date:      ## the O/N when T+1 is spot: no pillar
                 continue
             dates.append(d)
-            pts = FXForwardQuotable(mkt_name = cross, tenor = rd, **md_basis).quote
+            pts = FXForwardQuotable(tenor = rd, **pc.id_values_for_quotable(FXForwardQuotable, cross)).quote
             rates.append(spot_rate + pts)       ## forward quotes are points: outright - spot
         # rdates.insert(0, 'spot')
 
@@ -46,7 +46,7 @@ class TestFxForwardCurve:
         #-- moved here from module level: PricingContext.current() must not run at collection
         # time, since pytest imports test modules before the conftest fixture that sets up the
         # store has had a chance to run.
-        self.md_basis                   = PricingContext.current().md_basis
+        self.pc                         = PricingContext.current()
         self.crosses                    = [ 'USD/CAD', 'GBP/USD', 'EUR/USD', 'USD/CHF']
         self.some_dates                 = [
             date(2028, 1, 1),
@@ -54,8 +54,8 @@ class TestFxForwardCurve:
             date(2039, 1, 1),
             date(2049, 1, 1),
         ]
-        self.quotes                     = quotes(self.crosses, self.md_basis)
-        self.fx_simple_curve_objects    = {cross: FXForwardCurveSimple(mkt_name = cross, **self.md_basis) for cross in self.crosses}
+        self.quotes                     = quotes(self.crosses, self.pc)
+        self.fx_simple_curve_objects    = {cross: FXForwardCurveSimple(**self.pc.id_values_for_synthetic(cross)) for cross in self.crosses}
 
     def test_FxForwardCurveSimple(self):
         for cross, (dates, rates) in self.quotes.items():
@@ -71,7 +71,7 @@ class TestFxForwardCurve:
         bump = 0.01
         for cross, (dates, rates) in self.quotes.items():
             fxc_object  = self.fx_simple_curve_objects[cross]
-            spot        = FXSpotQuotable(mkt_name = cross, **self.md_basis)
+            spot        = FXSpotQuotable(**self.pc.id_values_for_quotable(FXSpotQuotable, cross))
             if built_before_bump:
                 _ = fxc_object.payload
             spot.quote  = rates[0] + bump
@@ -110,7 +110,7 @@ class TestFxForwardCurve:
 
     def test_forward_quotable_dates(self):
         #-- the O/N from md_date, the rest from spot (Tue 10/14: Mon 10/13, Columbus Day, counts for GBP/USD), as the curve's pillars
-        on, one_week = (FXForwardQuotable(mkt_name = 'GBP/USD', tenor = RDate(t), **self.md_basis) for t in ('1B', '1W'))
+        on, one_week = (FXForwardQuotable(tenor = RDate(t), **self.pc.id_values_for_quotable(FXForwardQuotable, 'GBP/USD')) for t in ('1B', '1W'))
         assert (on.start_date, on.end_date) == (date(2025, 10, 10), date(2025, 10, 14))
         assert (one_week.start_date, one_week.end_date) == (date(2025, 10, 14), date(2025, 10, 21))
 
@@ -129,7 +129,7 @@ class TestFxForwardCurve:
         fxc_object  = self.fx_simple_curve_objects[cross]
         assert '1B' in fxc_object.mkt_assembly_object.quotable_stubs_by_class[FXForwardQuotable]
 
-        spot_date   = FXMktConventions(cross).spot_date(self.md_basis['md_date'])
+        spot_date   = FXMktConventions(cross).spot_date(self.pc.md_date)
         forwards    = fxc_object.quotables_by_class[FXForwardQuotable]
         assert spot_date not in forwards and all(q.tenor.symbol() != '1B' for q in forwards.values())
         assert fxc_object.payload.value(spot_date) == pytest.approx(self.quotes[cross][1][0])
@@ -137,7 +137,7 @@ class TestFxForwardCurve:
     @pytest.mark.usefixtures('cxx_or_py_fx_forward_curve')
     def test_FxForwardCurve(self):
         for cross, (dates, rates) in self.quotes.items():
-            fxc_object  = FXForwardCurve(mkt_name = cross, **self.md_basis)
+            fxc_object  = FXForwardCurve(**self.pc.id_values_for_synthetic(cross))
             fxc         = fxc_object.payload
             for d, r in zip(dates, rates, strict = True):
                 calc = fxc.value(d)

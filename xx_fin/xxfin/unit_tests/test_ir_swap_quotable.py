@@ -12,8 +12,7 @@ from xxfin.py_day_count_convention import DAY_COUNT_CONVENTION
 
 class TestIRSwapQuotable:
     def setup_method(self):
-        self.pc         = PricingContext.current()
-        self.md_basis   = self.pc.md_basis
+        self.pc = PricingContext.current()
 
         self.sofr = dict(
             irate       = 'SOFR',
@@ -39,12 +38,12 @@ class TestIRSwapQuotable:
         for irate in self.irates:
             irate['tenor']  = RDate(irate['tenor_sym'])
             irate['mc']     = IRRateMktConventions(mkt_name = irate['irate'])
-            irate['zrc']    = ZeroRateCurve(mkt_name = irate['irate'], **self.md_basis)
-            irate['sq']     = IRSwapQuotable(mkt_name = irate['irate'], tenor = irate['tenor'], **self.md_basis)
+            irate['zrc']    = ZeroRateCurve(**self.pc.id_values_for_synthetic(irate['irate']))
+            irate['sq']     = IRSwapQuotable(tenor = irate['tenor'], **self.pc.id_values_for_quotable(IRSwapQuotable, irate['irate']))
 
     def test_start_end_dates(self):
         for irate in self.irates:
-            swap_start_date = irate['mc'].spot_date(self.md_basis['md_date'])
+            swap_start_date = irate['mc'].spot_date(self.pc.md_date)
             swap_end_date   = irate['tenor'].apply(swap_start_date, irate['cal'], irate['roll_rule'])
 
             assert swap_start_date == irate['sq'].start_date
@@ -87,7 +86,7 @@ class TestIRSwapQuotable:
         sofr        = self.sofr
         cal         = sofr['cal']
         roll_rule   = sofr['roll_rule']
-        swap        = IRSwapQuotable(mkt_name = sofr['irate'], tenor = RDate('18M'), **self.md_basis)
+        swap        = IRSwapQuotable(tenor = RDate('18M'), **self.pc.id_values_for_quotable(IRSwapQuotable, sofr['irate']))
 
         #-- BACKWARD with a front stub, so the 18M annual swap's periods are 6M + 1Y
         start_date = swap.start_date
@@ -137,7 +136,7 @@ class TestIRSwapQuotable:
             for num in range(num_periods):
                 manual_ann = sum(dcf * df for dcf, df in zip(
                         swap.fixed_dc_fractions[:num + 1],
-                        zrc.discount_factors(swap.fixed_pay_dates, today = self.md_basis['md_date'])[:num + 1],
+                        zrc.discount_factors(swap.fixed_pay_dates, today = self.pc.md_date)[:num + 1],
                         strict = True
                     )
                 )
@@ -145,7 +144,7 @@ class TestIRSwapQuotable:
 
     @pytest.mark.usefixtures('cxx_or_py_zero_rate_curve')
     def test_swap_rate_calc(self):
-        today = self.md_basis['md_date']
+        today = self.pc.md_date
         for irate in self.irates:
             zrc  = irate['zrc'].payload
             mc   = irate['mc']
@@ -170,6 +169,6 @@ class TestIRSwapQuotable:
             assert periods == swap.periods()
 
     def test_empty_swap(self):
-        sq = IRSwapQuotable(mkt_name = 'SONIA', tenor = RDate('0C'), **self.md_basis)
+        sq = IRSwapQuotable(tenor = RDate('0C'), **self.pc.id_values_for_quotable(IRSwapQuotable, 'SONIA'))
         assert sq.start_dates == sq.end_dates == sq.pay_dates == sq.periods() == sq.incremental_dc_fractions  == []
         assert sq.fixed_start_dates == sq.fixed_end_dates == sq.fixed_pay_dates == sq.fixed_dc_fractions == []

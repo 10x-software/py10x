@@ -46,21 +46,12 @@ py::object BTraitProcessor::get_node_value_on_graph(BTraitableProcessor* proc, B
     py::object value;
 
     if (!node->is_valid()) {
-        // TODO: PLACEBO_MAKER!
         NodeGuard node_guard(xstack, node);      // push node to the stack
-
-        const auto old_children = *node->children();
-        node->clear_children();
-
         {
-            GetterGuard getter_guard(node);
+            GetterGuard getter_guard(node);     //-- protect node from set/invalidate during its getter; unlink its stale children after it, even on a throw
             value = f();
         }
         node->assign(value);
-        const auto new_children = node->children();
-        for (auto c: old_children)
-            if (new_children->find(c) == new_children->end())
-                c->remove_parent(node);
     } else
         value = node->value();
 

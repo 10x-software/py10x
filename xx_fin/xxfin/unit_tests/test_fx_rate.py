@@ -12,8 +12,9 @@ from xxfin.pricing_context import PricingContext
 crosses = [ 'GBP/USD', 'EUR/USD', 'USD/JPY']
 
 
-def quotes(crosses, md_source_name, md_date, snapshot):
-    fxmas = FxForwardCurveMas.s_data_per_market
+def quotes(crosses, pc):
+    md_date = pc.md_date
+    fxmas   = FxForwardCurveMas.s_data_per_market
 
     SPOT = True
     FWDS = True
@@ -25,7 +26,7 @@ def quotes(crosses, md_source_name, md_date, snapshot):
 
         dates       = []
         rates       = []
-        spotrate    = FXSpotQuotable(mkt_name = cross, md_source_name = md_source_name, md_date = md_date, snapshot = snapshot).quote
+        spotrate    = FXSpotQuotable(**pc.id_values_for_quotable(FXSpotQuotable, cross)).quote
         if SPOT:
             dates.append(spot)
             rates.append(spotrate)
@@ -37,8 +38,7 @@ def quotes(crosses, md_source_name, md_date, snapshot):
                 if d == spot:       ## the O/N when T+1 is spot: no pillar
                     continue
                 dates.append(d)
-                pts = FXForwardQuotable(mkt_name = cross, tenor = rd, md_source_name = md_source_name, md_date = md_date,
-                                        snapshot = snapshot).quote
+                pts = FXForwardQuotable(tenor = rd, **pc.id_values_for_quotable(FXForwardQuotable, cross)).quote
                 rates.append(spotrate + pts)        ## forward quotes are points: outright - spot
             if SPOT:
                 rdates.insert(0, 'spot')
@@ -61,14 +61,14 @@ class TestFxRate:
 
     @pytest.mark.usefixtures('cxx_or_py_fx_forward_curve')
     def test_quoted_cross_rate(self):
-        for cross, (dates, rates) in quotes(crosses, self.md_source_name, self.md_date, self.snapshot).items():
+        for cross, (dates, rates) in quotes(crosses, PricingContext.current()).items():
             for d, r in zip(dates, rates, strict = False):
                 calc = FxRate.quoted_cross_rate(CcyCross.existing_instance(cross = cross), d, self.md_source_name, self.md_date, self.snapshot)
                 assert r == pytest.approx(calc)
 
     @pytest.mark.usefixtures('cxx_or_py_fx_forward_curve')
     def test_rate_q(self):
-        for cross, (dates, rates) in quotes(crosses, self.md_source_name, self.md_date, self.snapshot).items():
+        for cross, (dates, rates) in quotes(crosses, PricingContext.current()).items():
             fxr_obj = FxRate(cross_name = cross)
 
             for d, r in zip(dates, rates, strict = False):

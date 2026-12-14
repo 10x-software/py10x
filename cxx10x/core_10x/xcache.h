@@ -181,6 +181,16 @@ public:
 
     void        set_lazy_load_flags(const unsigned lazy_load_flags)                             { m_lazy_load_flags |= lazy_load_flags; }
     void        clear_lazy_load_flags(const unsigned lazy_load_flags)                           { m_lazy_load_flags &= ~lazy_load_flags; }
+
+    //-- so that nothing keeps a value computed from this object; throws if a getter that read it is still evaluating
+    void invalidate_nodes() const {
+        for (const auto node : m_nodes | std::views::values)
+            node->invalidate();
+
+        for (const auto nodes : m_nodes_with_args | std::views::values)
+            for (const auto node : *nodes | std::views::values)
+                node->invalidate();
+    }
 };
 
 class PY10X_API XCache {

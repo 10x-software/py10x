@@ -32,7 +32,7 @@ def run():
     from xxfin.dev_data_helpers.basic_mas_create import run
     run()
 
-    from xxfin.dev_data_helpers.bbg_dev_connector_create import run
+    from xxfin.dev_data_helpers.md_providers_create import run
     run()
 
 if __name__ == '__main__':

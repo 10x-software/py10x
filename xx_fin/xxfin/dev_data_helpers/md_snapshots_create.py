@@ -3,7 +3,6 @@ from xxfin.md_source import MdSnapshot
 
 data = (
     dict(name = 'CLOSE'),
-    dict(name = 'MANUAL', ingested = False),
 )
 
 def run():

@@ -188,6 +188,7 @@ public:
 
 
     py::object              share_object(BTraitable *obj, bool accept_existing, const bool replace_existing=false) const;
+    void                    evict_object(BTraitable* obj) const;
 
     void                    export_nodes() const;
 

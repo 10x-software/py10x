@@ -4,6 +4,7 @@ import pytest
 from core_10x.exec_control import GRAPH_OFF, GRAPH_ON, GraphDeps
 from core_10x.rc import RC
 from core_10x.trait_definition import RT, T
+from core_10x.trait_method_error import TraitMethodError
 from core_10x.traitable import Traitable
 from py10x_kernel import BTraitableProcessor
 
@@ -281,3 +282,29 @@ class TestGraphDeps:
         assert x.result == 2
         deps = {name for _, _, name, _ in GraphDeps(BTraitableProcessor.current(), x.T.result, {X: ('a', 'b')}).deps(trait_names = True)}
         assert deps == {'b'}, deps
+
+    def test_stale_deps_after_raising_getter(self, gp):
+        """When a getter raises on a re-evaluation, old reverse edges must be removed too."""
+
+        class X(Traitable):
+            broken: bool    = RT(False)
+            a: int          = RT()
+            result: int     = RT()
+
+            def result_get(self):
+                if self.broken:
+                    raise ValueError('broken')
+
+                return self.a
+
+        x = X(a = 1)
+        assert x.result == 1
+        deps = {name for _, _, name, _ in GraphDeps(BTraitableProcessor.current(), x.T.result, {X: ('a',)}).deps(trait_names = True)}
+        assert deps == {'a'}, deps
+
+        x.broken = True
+        with pytest.raises(TraitMethodError, match = 'broken'):
+            _ = x.result
+
+        deps = {name for _, _, name, _ in GraphDeps(BTraitableProcessor.current(), x.T.result, {X: ('a',)}).deps(trait_names = True)}
+        assert deps == set(), deps

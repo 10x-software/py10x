@@ -19,18 +19,18 @@ class ZeroRateCurve(TenorBasedSyntheticCurve, SelectableTraitableClass, mas_clas
     payload: RateCurve                      = M(T.EMBEDDED)
 
     def quotables_by_class_get(self) -> dict:
-        today           = self.md_date
-        mkt_basis       = self.md_basis
-        mao             = self.mkt_assembly_object
+        today   = self.md_date
+        mao     = self.mkt_assembly_object
 
         #-- keyed by the date of the curve point each quotable solves for (its pay_date): a deposit's end date
         #   (its start already accounts for the '1B' start-today override) or a swap's last pay date
         result = {}
         for quotable_class, data_definition in mao.quotable_stubs_by_class.items():
+            id_values               = self.id_values_for_quotable(quotable_class, self.mkt_name)
             quotable_by_date        = {}
             result[quotable_class]  = quotable_by_date
             for stub in mao.create_quotable_stubs(quotable_class, data_definition, today):
-                quotable                            = quotable_class.existing_instance(**stub, **mkt_basis)
+                quotable                            = quotable_class.existing_instance(**stub, **id_values)
                 quotable_by_date[quotable.pay_date] = quotable
 
         return result

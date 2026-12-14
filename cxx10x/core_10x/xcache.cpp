@@ -56,7 +56,7 @@ py::set XCache::object_ids_by_class(const BTraitableClass* cls) const {
 
 ObjectCache * XCache::find_or_create_object_cache(BTraitable *obj) {
     if (!is_descendent_of_origin(obj))
-        throw obj->runtime_error("not usable - origin cache is not reachable (made in another thread? share() its processor there, get_shared() it here)");
+        throw obj->not_usable_error();
 
     obj->lazy_load_if_needed();
 

@@ -21,17 +21,16 @@ if __name__ == '__main__':
     tenor_sym   = '5Y'
 
     pc          = PricingContext.current()
-    md_basis    = pc.md_basis
 
     tenor   = RDate(tenor_sym)
-    sq      = IRSwapQuotable(mkt_name = irate, tenor = tenor, **md_basis)
+    sq      = IRSwapQuotable(tenor = tenor, **pc.id_values_for_quotable(IRSwapQuotable, irate))
     print(f'{sq}: rate = {sq.mkt_name}, tenor = {sq.tenor}, quote = {sq.quote}')
     print(f'{sq}: start date = {sq.start_date}, end date = {sq.end_date}, pay date = {sq.pay_date}')
     print(f'{sq}:\n\tstart dates = {sq.start_dates},\n\tend dates   = {sq.end_dates},\n\tpay dates   = {sq.pay_dates}')
     print(f'{sq}: incr dcfs = {sq.incremental_dc_fractions}')
     print(f'{sq}: periods = {sq.periods()}')
 
-    zrc_obj = ZeroRateCurve(mkt_name = irate, **md_basis)
+    zrc_obj = ZeroRateCurve(**pc.id_values_for_synthetic(irate))
     zrc     = zrc_obj.payload
 
     print(f'{sq}: {tenor_sym} annuity = {sq.annuity_calc(zrc)}')
@@ -39,7 +38,7 @@ if __name__ == '__main__':
         print(f'{sq}: {y+1} year annuity = {sq.annuity_calc(zrc, periods = y+1)}')
 
     mc              = IRRateMktConventions(mkt_name = irate)
-    swap_start_date = mc.spot_date(md_basis['md_date'])
+    swap_start_date = mc.spot_date(pc.md_date)
     swap_end_date   = tenor.apply(swap_start_date, cal, roll_rule)
     end_dates       = []
     non_rolled_ed   = rolled_ed = swap_start_date
@@ -65,7 +64,7 @@ if __name__ == '__main__':
     assert sq.annuity_calc(zrc) == sq.annuity_calc(zrc, 5), 'annuity default num periods is off'
 
     for num in range(5):
-        manual_ann = sum(dcf*df for dcf, df in zip(incr_dcfs[:num+1], zrc.discount_factors(pay_dates, today = md_basis['md_date'])[:num+1]))
+        manual_ann = sum(dcf*df for dcf, df in zip(incr_dcfs[:num+1], zrc.discount_factors(pay_dates, today = pc.md_date)[:num+1]))
         print(f'manual annuity for {num+1} periods: {manual_ann}')
         assert manual_ann == sq.annuity_calc(zrc, num+1)
 

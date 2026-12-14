@@ -95,11 +95,8 @@ class CcyForwardFunded(CcyForward):
 
         pc = PricingContext.current()
         return FXFundedDiscRateCurve(
-            mkt_name                = cross,
             funding_rate_mkt_name   = funding.discounting_mkt_name,
-            md_source_name          = pc.md_source_name,
-            md_date                 = pc.md_date,
-            snapshot                = pc.snapshot,
+            **pc.id_values_for_synthetic(cross),
         )
 
 

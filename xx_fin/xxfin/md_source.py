@@ -107,8 +107,6 @@ class MdReaderRelTable(MdReader):
 class MdSnapshot(NamedTraitable):
     """Ours: quotes and contexts hold its name; each provider gives it a value of its own (MdProvider.snapshots)."""
 
-    ingested: bool = T(True)    // 'False if no provider serves it, e.g. MANUAL: its quotes are simply missing when ingesting'
-
 
 class MdProvider(NamedTraitable):
     """Quotes hold its name; it contains the vendor's name, e.g. BBG for Bloomberg."""
@@ -120,11 +118,9 @@ class MdProvider(NamedTraitable):
     def ingest(self, q: MktQuotable, md_date: date, snapshot: str) -> list[str]:
         """
         Fills q from the reader's records for the snapshot (an MdSnapshot's name).
-        Returns the tickers with no record (nothing filled), empty if q is filled; None if the snapshot is not ingested (nothing read).
+        Returns the tickers with no record (nothing filled), empty if q is filled.
         """
-        if not MdSnapshot.existing_instance(name = snapshot).ingested:
-            return None
-
+        MdSnapshot.existing_instance(name = snapshot)   #-- a name that is no MdSnapshot is a typo: it raises here
         assert snapshot in self.snapshots, f'{self.name}: no value for the snapshot {snapshot}'
         snapshot_value  = self.snapshots[snapshot]
         adapter         = self.adapter_base.adapter_class(type(q))
@@ -168,3 +164,33 @@ class MdSource(NamedTraitable):
                     return name
 
         return self.default_provider
+
+
+class MdConsumer:
+    """
+    Mixin (deliberately not a Traitable) for what asks for market data: a pricing context and a synthetic.
+    Each holds md_source_name, md_date and snapshot, as ID traits or not, so the traits are declared by the class itself.
+    """
+
+    def md_provider_name_for(self, quotable_cls: type[MktQuotable], mkt_name: str) -> str:
+        """Returns the name of the provider this consumer's source routes the class and market to."""
+        md_source = MdSource.existing_instance(name = self.md_source_name)
+        return md_source.provider_name(quotable_cls, mkt_name)
+
+    def id_values_for_synthetic(self, mkt_name: str) -> dict:
+        """Returns the ID values of the synthetic of this market in this consumer's setting, without the class's own."""
+        return dict(
+            mkt_name        = mkt_name,
+            md_source_name  = self.md_source_name,
+            md_date         = self.md_date,
+            snapshot        = self.snapshot,
+        )
+
+    def id_values_for_quotable(self, quotable_cls: type[MktQuotable], mkt_name: str) -> dict:
+        """Returns the ID values of the quote of this class and market in this consumer's setting, without the class's own (tenor, contract)."""
+        return dict(
+            mkt_name            = mkt_name,
+            md_date             = self.md_date,
+            snapshot            = self.snapshot,
+            md_provider_name    = self.md_provider_name_for(quotable_cls, mkt_name),
+        )
