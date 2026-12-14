@@ -9,8 +9,10 @@ from core_10x.traitable import RT, NamedRelDbResource, T, Traitable
 from xxcommon.rdate import RDate
 from xxfin.bbg.bbg_base_md_adapters import BbgMdAdapter
 from xxfin.bbg.ir_swap_quotable_bbg import IRSwapQuotableBbgMdAdapter
+from xxfin.fin_instrument import FinBasket, FinInstrument
 from xxfin.ir_swap_quotable import IRSwapQuotable
 from xxfin.md_source import MdAdapter, MdProvider, MdReaderRelTable, MdSnapshot, MdSource
+from xxfin.mkt_quotable import MissingMktQuoteError
 from xxfin.pricing_context import PRICING_MODE, PricingContext
 
 
@@ -273,7 +275,7 @@ def test_a_combined_pricing_mode_is_stored_and_loaded(md_date):
 
 def test_a_missing_quote_throws_in_pricing_mode(md_db):
     pc = switch_to_test_source(PRICING_MODE.PRICING)
-    with pytest.raises(ValueError, match = 'Instance does not exist'):
+    with pytest.raises(MissingMktQuoteError, match = 'Instance does not exist'):
         IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR'))
 
     assert IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SOFR')) is None
@@ -296,7 +298,7 @@ def test_a_missing_quote_is_ingested_and_saved_in_ingesting_mode(md_db, monkeypa
 
 def test_a_quote_with_no_raw_record_is_missing_in_ingesting_mode(md_db):
     pc = switch_to_test_source(PRICING_MODE.INGESTING)
-    with pytest.raises(ValueError, match = 'Instance does not exist'):
+    with pytest.raises(MissingMktQuoteError, match = 'Instance does not exist'):
         IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SONIA'))
 
     #-- nothing is left in memory for the next request to find
@@ -431,3 +433,55 @@ def test_a_quote_with_no_raw_record_is_missing_inside_a_getter(md_db):
         #-- nothing is left in memory for the next request to find
         with pytest.raises(TraitMethodError, match = 'Instance does not exist'):
             _ = reader.quote
+
+
+#===================================================================================================================================
+#   FinBasket.ingest_mkt_data
+#===================================================================================================================================
+
+
+class SwapQuoteInstrument(FinInstrument):
+    """Its price is the 5Y swap quote of its market."""
+
+    mkt_name: str = T(T.ID)
+
+    def price_get(self) -> float:
+        return IRSwapQuotable.existing_instance(**swap_5y_values(PricingContext.current(), self.mkt_name)).quote
+
+
+class BrokenInstrument(FinInstrument):
+    name: str = T(T.ID)
+
+    def price_get(self) -> float:
+        return 1 / 0
+
+
+def test_ingest_mkt_data_goes_on_past_a_missing_quote_and_a_failing_getter(md_db):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING)
+    with GRAPH_ON():
+        sonia   = SwapQuoteInstrument(mkt_name = 'SONIA')
+        broken  = BrokenInstrument(name = 'broken')
+        sofr    = SwapQuoteInstrument(mkt_name = 'SOFR')
+        basket  = FinBasket.of((sonia, 1.), (broken, 1.), (sofr, 1.))
+
+        missing_quotes, failed = basket.ingest_mkt_data()
+        q = IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SOFR'))
+        try:
+            assert list(missing_quotes) == [sonia]
+            assert missing_quotes[sonia].quotable_class is IRSwapQuotable
+            assert missing_quotes[sonia].id_values == swap_5y_values(pc, 'SONIA')
+
+            assert list(failed) == [broken]
+            assert 'ZeroDivisionError' in str(failed[broken])
+
+            #-- the member after them was priced: its quote is ingested and saved
+            assert sofr.price == 0.0384
+            assert IRSwapQuotable.exists_in_store(q.id())
+        finally:
+            q.delete().throw()
+
+
+def test_ingest_mkt_data_needs_an_ingesting_context(md_db):
+    switch_to_test_source(PRICING_MODE.PRICING)
+    with pytest.raises(AssertionError, match = 'INGESTING'):
+        FinBasket.of((SwapQuoteInstrument(mkt_name = 'SOFR'), 1.)).ingest_mkt_data()

@@ -4,9 +4,10 @@ from datetime import date
 from typing import TYPE_CHECKING, Self
 
 import numpy
-from core_10x.exec_control import BTP, GRAPH_OFF, BoundTrait, GraphDeps
+from core_10x.exec_control import BTP, UPWARD_DEPS_OFF, BoundTrait, GraphDeps
 from core_10x.rc import RC_TRUE
 from core_10x.trait_filter import f
+from core_10x.trait_method_error import TraitMethodError
 from core_10x.traitable import RC, RT, Bundle, M, T
 from xxcommon.curve import DateCurve
 from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
@@ -17,6 +18,18 @@ from xxfin.pricing_context import PricingContext
 
 if TYPE_CHECKING:
     from xxfin.mkt_adaptor import MktDataAdaptor
+
+
+class MissingMktQuoteError(TraitMethodError):
+    """
+    A market quote that is not stored and, if the pricing context is INGESTING, could not be ingested.
+    Derived from TraitMethodError only to come out of the getters as it is: an exception of another type is replaced there.
+    """
+
+    def __init__(self, quotable_class, id_values: dict):
+        super().__init__(f'Instance does not exist: {quotable_class}({id_values})')
+        self.quotable_class = quotable_class
+        self.id_values      = id_values
 
 
 #-- TODO: do we need ASSET_CLASS/typename?
@@ -39,7 +52,7 @@ class MktQuotable(MdBasis):
     def existing_instance(cls, _throw: bool = True, **trait_values) -> Self:
         """
         Returns the stored quote. If the current pricing context is INGESTING, a missing quote is ingested from its provider and saved;
-        with REFRESH a stored quote is read from its provider again, once.
+        with REFRESH a stored quote is read from its provider again, once. Raises MissingMktQuoteError if there is still no quote and _throw is True.
         """
         q  = super().existing_instance(_throw = False, **trait_values)
         pc = PricingContext.s_current_pc
@@ -53,29 +66,31 @@ class MktQuotable(MdBasis):
                 q.refreshed = True
 
         if q is None and _throw:
-            raise ValueError(f'Instance does not exist: {cls}({trait_values})')
+            raise MissingMktQuoteError(cls, trait_values)
 
         return q
 
     @classmethod
     def ingested_instance(cls, **trait_values) -> Self:
         """Returns the quote filled from its provider's raw data and saved; None if the snapshot is not ingested or a ticker has no record."""
-        #-- in a scope of its own: a quote that cannot be filled must not stay in memory, where the next request would find it
-        with GRAPH_OFF():
-            if not cls(**trait_values).ingest():
-                return None
+        q = cls(**trait_values)
+        if not q.ingest():
+            q.evict_from_cache()    #-- a quote that could not be filled must not stay in memory: the next request would find it as existing
+            return None
 
-        return super().existing_instance(**trait_values)
+        return q
 
     def ingest(self) -> bool:
         """Fills the quote from its provider's raw data and saves it. Returns False, with nothing changed, if the snapshot is not ingested or a ticker has no record."""
-        md_provider = MdProvider.existing_instance(name = self.md_provider_name)
-        missing     = md_provider.ingest(self, self.md_date, self.snapshot)
-        if missing is None or missing:
-            return False
+        #-- the getter that asked for the quote must not become a parent of its nodes: evicting the quote invalidates them (set/invalidate during get)
+        with UPWARD_DEPS_OFF():
+            md_provider = MdProvider.existing_instance(name = self.md_provider_name)
+            missing     = md_provider.ingest(self, self.md_date, self.snapshot)
+            if missing is None or missing:
+                return False
 
-        self.save().throw()
-        return True
+            self.save().throw()
+            return True
 
     s_leaf_trait_names = set()
     def __init_subclass__(cls, leaf_traits: tuple = None, inherit_leaf_traits = True, **kwargs):

@@ -117,6 +117,10 @@ readable, because a named constant is stored by its name.
 
 The mode is the current pricing context's. With no current context a lookup behaves as in PRICING.
 
+A lookup that throws raises `MissingMktQuoteError`, which keeps the quote's class and ID values. It
+is derived from `TraitMethodError` for one reason: py10x replaces any other exception raised inside
+a getter by a `TraitMethodError` that keeps only its text, and this one comes out as it was raised.
+
 **PRICING (no ingesting).** A quote in the store is returned. A missing quote throws. The explicit
 opt-out is `_throw = False`, for lookups where a miss is normal: `MANUAL` snapshot lookups, history
 probes.
@@ -129,12 +133,10 @@ probes.
     read. The saved quote points to the override through `override_ref`;
   - otherwise the provider's reader fetches the rows for the adapter's symbols, and the adapter sets
     the values.
-- If any of the quote's symbols has no row, the whole quote is missing: nothing is saved, the miss is
-  collected (with the missing symbols), and the lookup throws as in PRICING. Whatever values positions
-  one by one catches the exception, marks the position as not valued and goes on, and the collected
-  misses feed the exceptions report.
+- If any of the quote's symbols has no row, the whole quote is missing: nothing is saved, and the
+  lookup throws as in PRICING.
 - A lookup with `_throw = False` still ingests, so that probes see the raw data (for example
-  `active_contracts_with_exp_dates(..., cap_to_available = True)`), but its miss is not collected.
+  `active_contracts_with_exp_dates(..., cap_to_available = True)`); on a miss it returns None.
 
 **INGESTING | REFRESH.** For corrected raw data. Every quote asked for is read again, once per
 process: the quote itself remembers it (the runtime flag `MktQuotable.refreshed`), so every context
@@ -146,10 +148,14 @@ as it is. `REFRESH` without `INGESTING` is rejected when the mode is set.
 
 ## The ingestion process
 
-An ingestion run calls `top_portfolio.price` in an INGESTING context. Every market quotable the
-pricing uses is looked up through `existing_instance()`, so each one in use is ingested if it is
-missing. What gets ingested is exactly what the portfolio needs, and the misses collected on the way
-feed the exceptions report.
+An ingestion run calls `portfolio.ingest_mkt_data()` (a `FinBasket`) in an INGESTING context. It
+asks each member for its price, one by one. Every market quotable the pricing uses is looked up
+through `existing_instance()`, so each one in use is ingested if it is missing. What gets ingested
+is exactly what the portfolio needs.
+
+A member that cannot be priced does not stop the run. The method returns two dicts of such members,
+each with its exception: the ones with a missing quote (`MissingMktQuoteError`), and the ones where
+a getter failed for another reason. They feed the exceptions report.
 
 ## Overrides, for now
 
@@ -182,12 +188,15 @@ feed the exceptions report.
   `ingest` with its group; a curve could then ingest all its missing inputs at once.
 - Ingesting inside a `Scenario`: py10x refuses a save there, and P&L explain prices inside Scenarios.
 - The rule for the `MANUAL` snapshot and its overrides.
+- A getter stops at its first missing quote. So a member reports one missing quote per run, and the
+  quotes it would have asked for after that one are not ingested in that run.
 
-## What is applied (2026-12-13)
+## What is applied (2026-12-14)
 
 - Applied: the parts (`xxfin/md_source.py`, `xxfin/bbg/`), how market data is identified, the
-  consumers, and the PRICING, INGESTING and REFRESH modes. An ingest runs in a scope of its own, so a
-  quote that cannot be filled does not stay in memory; the saved quote is then returned from the
-  store. A refresh fills the stored quote in the current scope.
-- Not yet applied: collecting the misses, the override first when ingesting, `XX_TEST` as a
-  BBG provider, retiring `MktQuotableSaver`.
+  consumers, the PRICING, INGESTING and REFRESH modes, and the ingestion run
+  (`FinBasket.ingest_mkt_data()`, `MissingMktQuoteError`). A quote that cannot be filled is removed
+  from memory (`evict_from_cache()`), so the next lookup does not find it as existing. A refresh
+  fills the stored quote in the current scope.
+- Not yet applied: the override first when ingesting, `XX_TEST` as a BBG provider, retiring
+  `MktQuotableSaver`.

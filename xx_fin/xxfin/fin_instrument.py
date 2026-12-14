@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from core_10x.basket import Basket
 from core_10x.named_constant import NamedCallable
+from core_10x.trait_method_error import TraitMethodError
 from core_10x.traitable import RT, T, Traitable
 from core_10x.xnone import XNone
 
@@ -13,6 +14,7 @@ from xxfin.fx_rate import FxRate
 from xxfin.ir_rate_mkt_conventions import IRRateMktConventions
 from xxfin.ir_zero_rate_curve import ZeroRateCurve
 from xxfin.mkt_conventions import MktConventions
+from xxfin.mkt_quotable import MissingMktQuoteError
 from xxfin.pricing_context import PricingContext
 
 
@@ -43,6 +45,26 @@ class FinBasket(Basket):
                     fired.add(t_inst, qty * t_qty)
 
         return fired
+
+    def ingest_mkt_data(self) -> tuple:
+        """
+        Asks each member for its price, one by one, so that every market quote in use is ingested if missing.
+        Needs an INGESTING pricing context. Returns two dicts of the members that could not be priced, each with its exception:
+        the ones with a missing quote, and the ones where a getter failed for another reason.
+        """
+        assert PricingContext.current().is_ingesting(), 'An INGESTING pricing context is needed'
+
+        missing_quotes = {}
+        failed         = {}
+        for inst, _qty in self.members_qtys():
+            try:
+                _ = inst.price
+            except MissingMktQuoteError as e:
+                missing_quotes[inst] = e
+            except TraitMethodError as e:
+                failed[inst] = e
+
+        return missing_quotes, failed
 
 
 class FinInstrument(Traitable):
