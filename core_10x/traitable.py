@@ -692,6 +692,8 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
     #   raw_set_trait_value(trait, value: Any) -> RC
     #   raw_set_trait_value_with_args(trait, value: Any, *args) -> RC
     #
+    #   evict_from_cache()                      #-- low-level: takes the object out of the scope that made it; another handle to it, used afterwards, brings an empty one back
+    #
     #   invalidate_value(name)
     #   invalidate_trait_value(trait)
     #

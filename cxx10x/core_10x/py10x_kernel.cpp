@@ -312,6 +312,13 @@ PYBIND11_MODULE(py10x_kernel, m)
                         "Share object",
                         "accept_existing"_a
                 )
+            .def("evict_from_cache",            &BTraitable::evict_from_cache,
+                        "Low-level. Takes the object out of the scope that made it: memory is then as if it had never been constructed there.\n"
+                        "Unsaved changes are lost, values computed from it are invalidated, and this handle becomes unusable.\n"
+                        "The kernel does not track handles: another handle to the same object, used afterwards, makes an empty object appear under its ID.\n"
+                        "The caller must hold the only handle.\n"
+                        "Raises ValueError if called from an inner scope, or on an object that has no ID yet."
+                )
             .def("accept_existing",             &BTraitable::accept_existing,
                         "trait_values"_a, "_ignore_unknown_traits"_a=false
                 )

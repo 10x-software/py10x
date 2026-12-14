@@ -1955,6 +1955,32 @@ with CACHE_ONLY():  # or MongoStore.instance(...)
         assert False, "existing_instance raises by default"
 ```
 
+#### Take an Object out of Memory (low-level)
+
+An object with an ID stays in the memory of the scope that made it, where `existing_instance` finds it even if it was never saved. `evict_from_cache()` takes it out: memory is then as if the object had never been constructed there. A stored object is loaded again at the next request, and unsaved changes are lost. Values computed from the object are invalidated.
+
+```python
+from core_10x.exec_control import CACHE_ONLY
+from core_10x.traitable import Traitable, T
+
+class Draft(Traitable):
+    name: str = T(T.ID)
+    text: str = T('')
+
+with CACHE_ONLY():
+    draft = Draft(name="a", text="tried and not wanted", _update=True)
+    assert Draft.existing_instance(name="a", _throw=False) is not None
+    draft.evict_from_cache()
+    assert Draft.existing_instance(name="a", _throw=False) is None
+    assert Draft(name="a").text == ''  # a new, empty object
+```
+
+It is a low-level call:
+
+- The handle it is called on becomes unusable (`RuntimeError`).
+- The kernel does not track handles. Another handle to the same object, used afterwards, makes an empty object appear under its ID, so the caller must hold the only one.
+- Only the scope that made the object can evict it; from an inner scope, or on an object with no ID yet, the call raises `ValueError`. A kept inner scope (a named `Scenario`) that used the object keeps its own copy of it.
+
 ### SaveIfChanged — Auto-save Modified Traitables
 
 `SaveIfChanged` is a context manager that tracks every `Traitable` whose trait values are set inside the block and calls `save()` on each one when the block exits. It removes the need to sprinkle explicit `.save()` calls through business code and keeps related saves grouped into a single atomic unit (when transactions are enabled).

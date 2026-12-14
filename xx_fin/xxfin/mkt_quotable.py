@@ -28,41 +28,54 @@ class MktQuotable(MdBasis):
 
     pay_date: date          = RT()
 
+    #-- NOT_A_DEPENDENCY: a getter that asks for the quote reads the flag and then sets it
+    #-- TODO (potential): the time of the last refresh in place of the bool; compared with the time the context began, it would let a second REFRESH run in one process read the quote again
+    refreshed: bool         = RT(False, T.NOT_A_DEPENDENCY)     // 'read from its provider in this process: ingested or refreshed'
+
     def pay_date_get(self) -> date:
         return self.mkt_conventions.pay_date(self.end_date)
 
     @classmethod
     def existing_instance(cls, _throw: bool = True, **trait_values) -> Self:
-        """Returns the stored quote. If it is missing and the current pricing context is INGESTING, returns the quote ingested from its provider and saved."""
-        q = super().existing_instance(_throw = False, **trait_values)
-        if q is not None:
-            return q
-
+        """
+        Returns the stored quote. If the current pricing context is INGESTING, a missing quote is ingested from its provider and saved;
+        with REFRESH a stored quote is read from its provider again, once.
+        """
+        q  = super().existing_instance(_throw = False, **trait_values)
         pc = PricingContext.s_current_pc
         if pc and pc.is_ingesting():
-            q = cls.ingested_instance(**trait_values)
-            if q is not None:
-                return q
+            if q is None:
+                q = cls.ingested_instance(**trait_values)
+                if q is not None:
+                    q.refreshed = True
+            elif pc.is_refreshing() and not q.refreshed:
+                q.ingest()
+                q.refreshed = True
 
-        if _throw:
+        if q is None and _throw:
             raise ValueError(f'Instance does not exist: {cls}({trait_values})')
 
-        return None
+        return q
 
     @classmethod
     def ingested_instance(cls, **trait_values) -> Self:
         """Returns the quote filled from its provider's raw data and saved; None if the snapshot is not ingested or a ticker has no record."""
         #-- in a scope of its own: a quote that cannot be filled must not stay in memory, where the next request would find it
         with GRAPH_OFF():
-            q           = cls(**trait_values)
-            md_provider = MdProvider.existing_instance(name = q.md_provider_name)
-            missing     = md_provider.ingest(q, q.md_date, q.snapshot)
-            if missing is None or missing:
+            if not cls(**trait_values).ingest():
                 return None
 
-            q.save().throw()
-
         return super().existing_instance(**trait_values)
+
+    def ingest(self) -> bool:
+        """Fills the quote from its provider's raw data and saves it. Returns False, with nothing changed, if the snapshot is not ingested or a ticker has no record."""
+        md_provider = MdProvider.existing_instance(name = self.md_provider_name)
+        missing     = md_provider.ingest(self, self.md_date, self.snapshot)
+        if missing is None or missing:
+            return False
+
+        self.save().throw()
+        return True
 
     s_leaf_trait_names = set()
     def __init_subclass__(cls, leaf_traits: tuple = None, inherit_leaf_traits = True, **kwargs):

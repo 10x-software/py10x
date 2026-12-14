@@ -27,12 +27,12 @@ public:
 
 class PY10X_API BasicNode {
 protected:
-    using NodeSet = std::set<BasicNode*>;
-
     py::object  m_value;
     unsigned    m_state;
 
 public:
+    using NodeSet = std::set<BasicNode*>;
+
     static BasicNode* create(int node_type);
 
     BasicNode() : m_value(PyLinkage::XNone()), m_state(0x0)  {}
@@ -99,12 +99,27 @@ public:
 
 };
 
-// marks a node's "getter is evaluating" bit for the duration of its getter call
+//-- for the duration of a node's getter call: sets its "getter is evaluating" bit and takes its children away;
+//-- at the end, by a return or an exception, the former children that are not its children again drop it as a parent
 class GetterGuard {
-    BasicNode* m_node;
+    BasicNode*          m_node;
+    BasicNode::NodeSet  m_old_children;
+
 public:
-    explicit GetterGuard(BasicNode* n) : m_node(n)  { m_node->set_getter_guard(true); }
-    ~GetterGuard()                                  { m_node->set_getter_guard(false); }
+    explicit GetterGuard(BasicNode* n) : m_node(n) {
+        m_old_children.swap(*m_node->children());
+        m_node->set_getter_guard(true);
+    }
+
+    ~GetterGuard() {
+        m_node->set_getter_guard(false);
+
+        const auto new_children = m_node->children();
+        for (auto c : m_old_children)
+            if (!new_children->contains(c))
+                c->remove_parent(m_node);
+    }
+
     GetterGuard(const GetterGuard&) = delete;
     GetterGuard& operator=(const GetterGuard&) = delete;
 };

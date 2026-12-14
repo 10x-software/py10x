@@ -2,7 +2,7 @@
 
 The design of how market data gets from a physical source (a relational table, a vendor API) into
 `MktQuotable` instances, and how a `PricingContext` finds them. It was agreed by interview on
-2026-12-07 and revised on 2026-12-12. The last section says what is applied.
+2026-12-07 and revised on 2026-12-12 and 2026-12-13. The last section says what is applied.
 
 ## The problem
 
@@ -137,8 +137,10 @@ probes.
   `active_contracts_with_exp_dates(..., cap_to_available = True)`), but its miss is not collected.
 
 **INGESTING | REFRESH.** For corrected raw data. Every quote asked for is read again, once per
-context: the context remembers what it has refreshed. A missing quote is saved, and a stored one gets
-a new revision if its value changed. Both versions are kept.
+process: the quote itself remembers it (the runtime flag `MktQuotable.refreshed`), so every context
+gets the corrected value and none reads it twice. A missing quote is saved, and a stored one gets a
+new revision if its value changed. Both versions are kept. A stored quote with no raw record stays
+as it is. `REFRESH` without `INGESTING` is rejected when the mode is set.
 
 "Any kind of ingesting" is tested with the `INGESTING` bit alone.
 
@@ -169,7 +171,11 @@ feed the exceptions report.
 
 ## Open points and TODOs
 
-- Whether to assert that `REFRESH` is never set without `INGESTING`.
+- A second REFRESH run in one process reads nothing again. The flag could become the time of the
+  last refresh, compared with the time the context began.
+- A value computed before a REFRESH run and computed again in it: when the refresh sets the quote the
+  value used before, py10x raises "set/invalidate during get". A REFRESH run in a new process is not
+  affected.
 - Overrides are settled only for now and may be revisited.
 - TODO (potential): a reader that takes a list of symbols. A batch would enter at
   `MdSource.ingest(quotables)`, which groups the quotes by provider and calls each provider's
@@ -177,10 +183,11 @@ feed the exceptions report.
 - Ingesting inside a `Scenario`: py10x refuses a save there, and P&L explain prices inside Scenarios.
 - The rule for the `MANUAL` snapshot and its overrides.
 
-## What is applied (2026-12-12)
+## What is applied (2026-12-13)
 
 - Applied: the parts (`xxfin/md_source.py`, `xxfin/bbg/`), how market data is identified, the
-  consumers, and the PRICING and INGESTING modes. An ingest runs in a scope of its own, so a quote
-  that cannot be filled does not stay in memory; the saved quote is then returned from the store.
-- Not yet applied: REFRESH, collecting the misses, the override first when ingesting, `XX_TEST` as a
+  consumers, and the PRICING, INGESTING and REFRESH modes. An ingest runs in a scope of its own, so a
+  quote that cannot be filled does not stay in memory; the saved quote is then returned from the
+  store. A refresh fills the stored quote in the current scope.
+- Not yet applied: collecting the misses, the override first when ingesting, `XX_TEST` as a
   BBG provider, retiring `MktQuotableSaver`.

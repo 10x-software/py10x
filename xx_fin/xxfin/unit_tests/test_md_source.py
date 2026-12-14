@@ -4,7 +4,8 @@ import duckdb
 import pytest
 from core_10x.environment_variables import EnvVars
 from core_10x.exec_control import GRAPH_ON
-from core_10x.traitable import NamedRelDbResource, Traitable
+from core_10x.trait_method_error import TraitMethodError
+from core_10x.traitable import RT, NamedRelDbResource, T, Traitable
 from xxcommon.rdate import RDate
 from xxfin.bbg.bbg_base_md_adapters import BbgMdAdapter
 from xxfin.bbg.ir_swap_quotable_bbg import IRSwapQuotableBbgMdAdapter
@@ -307,3 +308,126 @@ def test_a_quote_with_no_raw_record_is_missing_in_ingesting_mode(md_db):
 def test_a_quote_of_a_snapshot_not_ingested_is_missing_in_ingesting_mode(md_db):
     pc = switch_to_test_source(PRICING_MODE.INGESTING)
     assert IRSwapQuotable.existing_instance(_throw = False, **(swap_5y_values(pc, 'SOFR') | dict(snapshot = 'MANUAL'))) is None
+
+
+def stored_swap_5y(pc: PricingContext, mkt_name: str, quote: float) -> IRSwapQuotable:
+    """Returns a quote saved by hand: its provider has not been asked for it."""
+    q       = IRSwapQuotable(**swap_5y_values(pc, mkt_name))
+    q.quote = quote
+    q.save().throw()
+    return q
+
+
+class SwapQuoteReader(Traitable):
+    mkt_name: str   = T(T.ID)
+    quote: float    = RT()
+
+    def quote_get(self) -> float:
+        return IRSwapQuotable.existing_instance(**swap_5y_values(PricingContext.current(), self.mkt_name)).quote
+
+
+def test_refresh_needs_ingesting():
+    pc = PricingContext.current()
+    with pytest.raises(Exception, match = 'REFRESH needs INGESTING'):
+        pc.pricing_mode = PRICING_MODE.REFRESH
+
+    pc.pricing_mode = PRICING_MODE.INGESTING
+    assert not pc.is_refreshing()
+
+    pc.pricing_mode = PRICING_MODE.INGESTING | PRICING_MODE.REFRESH
+    assert pc.is_ingesting()
+    assert pc.is_refreshing()
+
+
+def test_a_stored_quote_is_read_again_once_in_refresh_mode(md_db, monkeypatch):
+    pc  = switch_to_test_source(PRICING_MODE.INGESTING | PRICING_MODE.REFRESH)
+    q   = stored_swap_5y(pc, 'SOFR', 0.038)
+    try:
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.0384
+        assert q._rev == 2
+
+        #-- both versions are kept
+        history = IRSwapQuotable.history(_traitable_id = q.id_value())
+        assert [(record['_traitable_rev'], record['quote']) for record in history[:2]] == [(2, 0.0384), (1, 0.038)]
+
+        #-- once: the next request does not read the raw data
+        monkeypatch.setattr(MdProvider, 'ingest', lambda *args: pytest.fail('read again'))
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.0384
+    finally:
+        q.delete().throw()
+
+
+def test_a_stored_quote_is_not_read_again_without_refresh(md_db, monkeypatch):
+    pc  = switch_to_test_source(PRICING_MODE.INGESTING)
+    q   = stored_swap_5y(pc, 'SOFR', 0.038)
+    try:
+        monkeypatch.setattr(MdProvider, 'ingest', lambda *args: pytest.fail('read again'))
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.038
+        assert not q.refreshed
+    finally:
+        q.delete().throw()
+
+
+def test_an_unchanged_quote_gets_no_new_revision_in_refresh_mode(md_db):
+    pc  = switch_to_test_source(PRICING_MODE.INGESTING | PRICING_MODE.REFRESH)
+    q   = stored_swap_5y(pc, 'SOFR', 0.0384)
+    try:
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.0384
+        assert q.refreshed
+        assert q._rev == 1
+    finally:
+        q.delete().throw()
+
+
+def test_a_stored_quote_with_no_raw_record_stays_in_refresh_mode(md_db, monkeypatch):
+    pc  = switch_to_test_source(PRICING_MODE.INGESTING | PRICING_MODE.REFRESH)
+    q   = stored_swap_5y(pc, 'SONIA', 0.05)
+    try:
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SONIA')).quote == 0.05
+        assert q._rev == 1
+
+        #-- asked once: the next request does not look for the record again
+        monkeypatch.setattr(MdProvider, 'ingest', lambda *args: pytest.fail('read again'))
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SONIA')).quote == 0.05
+    finally:
+        q.delete().throw()
+
+
+def test_a_quote_just_ingested_is_not_read_again_in_refresh_mode(md_db, monkeypatch):
+    pc  = switch_to_test_source(PRICING_MODE.INGESTING | PRICING_MODE.REFRESH)
+    q   = IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR'))
+    try:
+        assert q.quote == 0.0384
+
+        monkeypatch.setattr(MdProvider, 'ingest', lambda *args: pytest.fail('read again'))
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.0384
+    finally:
+        q.delete().throw()
+
+
+def test_a_stored_quote_is_refreshed_from_inside_a_getter(md_db):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING | PRICING_MODE.REFRESH)
+    with GRAPH_ON():
+        q = stored_swap_5y(pc, 'SOFR', 0.038)
+        try:
+            reader = SwapQuoteReader(mkt_name = 'SOFR')
+            assert reader.quote == 0.0384
+            assert q._rev == 2
+
+            #-- the kept value follows the quote
+            q.quote = 0.04
+            assert reader.quote == 0.04
+        finally:
+            q.delete().throw()
+
+
+def test_a_quote_with_no_raw_record_is_missing_inside_a_getter(md_db):
+    switch_to_test_source(PRICING_MODE.INGESTING)
+    with GRAPH_ON():
+        reader = SwapQuoteReader(mkt_name = 'SONIA')
+        with pytest.raises(TraitMethodError, match = 'Instance does not exist'):
+            _ = reader.quote
+
+        #-- nothing is left in memory for the next request to find
+        with pytest.raises(TraitMethodError, match = 'Instance does not exist'):
+            _ = reader.quote

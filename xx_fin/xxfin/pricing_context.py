@@ -14,7 +14,7 @@ class PRICING_MODE(EnumBits):
     PRICING     = ()
     MKT_RISK    = ()
     INGESTING   = ()    #-- a missing quote is ingested from its provider and saved
-    REFRESH     = ()
+    REFRESH     = ()    #-- with INGESTING: a stored quote is read from its provider again, once
 
 class SimplePricingContext(Traitable, MdConsumer):
     """
@@ -32,6 +32,17 @@ class SimplePricingContext(Traitable, MdConsumer):
     def is_ingesting(self) -> bool:
         """Returns True if a missing quote is ingested from its provider."""
         return bool(self.pricing_mode.value & PRICING_MODE.INGESTING.value)
+
+    def is_refreshing(self) -> bool:
+        """Returns True if a stored quote is read from its provider again, once."""
+        return bool(self.pricing_mode.value & PRICING_MODE.REFRESH.value)
+
+    def pricing_mode_set(self, trait, mode: PRICING_MODE) -> RC:
+        bits = mode.value
+        if bits & PRICING_MODE.REFRESH.value and not bits & PRICING_MODE.INGESTING.value:
+            return RC(False, f'pricing_mode {mode.name}: REFRESH needs INGESTING')
+
+        return self.raw_set_trait_value(trait, mode)
 
     def pricing_date_get(self) -> date:
         return self.md_date
