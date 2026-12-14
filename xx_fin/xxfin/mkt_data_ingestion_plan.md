@@ -190,6 +190,14 @@ a getter failed for another reason. They feed the exceptions report.
 - A backfill (for example a year of history for every market in the scopes) has no machinery of its
   own: for each date, an INGESTING context and `existing_instance()` for every quote the scopes list.
   `MktQuotableSaver` (`xxfin_testing/mkt_quotable_savers.py`) will be retired.
+- The old adaptor layer is still in py10x: `xxfin/mkt_adaptor.py`, `xxfin/bbg_adaptors/`,
+  `dev_data_helpers/bbg_dev_connector_create.py`, and the tests `test_bbg_adaptors.py` and
+  `test_bbg_adaptor_reconciliation.py`. xx-fin-domain still stands on it: the BBG ticker rule of the
+  commodity future (`xxfin_commod/bbg_adaptors/`), the table connector
+  (`xxfin_testing/table_bbg_connector.py`, `bbg_connector_bootstrap.py`), and `MktQuotableSaver`
+  with `dev_data_helpers/test_mkt_data_create.py`. The order: first xx-fin-domain moves off it
+  (`XX_TEST` as a BBG provider, the commodity ticker rule as an `MdAdapter`, `MktQuotableSaver` and
+  the table connector retired), then py10x deletes the whole layer in one change.
 
 ## Open points and TODOs
 
@@ -230,4 +238,7 @@ a getter failed for another reason. They feed the exceptions report.
   override keyed by its quote, and `QuotableOverrideManual` in place of the `MANUAL` snapshot.
   A quote that cannot be filled is removed from memory (`evict_from_cache()`), so the next lookup
   does not find it as existing. A refresh fills the stored quote in the current scope.
-- Not yet applied: `XX_TEST` as a BBG provider, retiring `MktQuotableSaver`.
+  `xxfin/mkt_data_basis.py` (`MktDataBasis`) and `xxfin/snapshot.py` (the `SNAPSHOT` constant) are
+  removed.
+- Not yet applied: `XX_TEST` as a BBG provider, retiring `MktQuotableSaver`, and after them the
+  removal of the old adaptor layer.

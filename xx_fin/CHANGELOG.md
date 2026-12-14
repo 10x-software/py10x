@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`DataCreator.create_mkt_data_with_timetag`** (breaking): `provider_name` is now `md_provider_name`, and `snapshot` a snapshot name.
 - **A missing quote** (breaking): `MktQuotable.existing_instance()` raises `MissingMktQuoteError` (`xxfin/mkt_quotable.py`; was `ValueError`), in every pricing mode. It keeps the quote's class and ID values (`quotable_class`, `id_values`). It is a `TraitMethodError`, so it comes out of a getter as it was raised.
 
+### Removed
+- **`xxfin/mkt_data_basis.py`** (`MktDataBasis`): replaced by `MdBasis` (`xxfin/md_basis.py`).
+- **`xxfin/snapshot.py`** (the `SNAPSHOT` constant): a snapshot is the name of an `MdSnapshot`.
+
 ### Fixed
 - **FX spot and forward dates** (numerical): `FXMktConventions.spot_date` counts the spot days on the new `non_usd_calendar` (the non-USD ccys' bank calendars) and rolls the result to a day good on `calendar` (USD's too); it counted them on `calendar`, so a USD-only holiday at T+1 pushed spot a day late, e.g. GBP/USD from Fri 10/10/25 is Tue 10/14 (Columbus Day counts), not 10/15. `period_end_date(start_date, tenor)` gives every FX tenor's end date: a bizday tenor as the spot, any other on `calendar` with `RDate.apply_respecting_month_end`, so forwards from a month-end spot end at month ends. `FXForwardQuotable.end_date` and `FXForwardCurve` use it. A T+2 pair's O/N forward that ends on the spot date (whenever T+1 is a USD-only holiday, about 8 days a year) gives no pillar, where `FXForwardCurve` raised; an O/N for a T+1 pair still raises, now whatever the dates.
 - **SONIA conventions** (dev data): a T+0 spot and no payment lag, as GBP SONIA OIS trade; both were 2 business days.

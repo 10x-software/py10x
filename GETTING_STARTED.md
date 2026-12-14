@@ -1064,7 +1064,7 @@ child.payload = {'k': [1, 2]}
 assert child.parent.name == 'root'
 ```
 
-If a bare name never resolves (missing import such as `date`, or a sibling Traitable that is never defined), the trait keeps an internal placeholder type. **Using** that trait — assignment, conversion, or constructing the placeholder — raises a clear error such as `` `xxfin.mkt_data_basis.date` is not defined `` rather than a misleading type-mismatch against the placeholder.
+If a bare name never resolves (missing import such as `date`, or a sibling Traitable that is never defined), the trait keeps an internal placeholder type. **Using** that trait — assignment, conversion, or constructing the placeholder — raises a clear error such as `` `xxfin.md_basis.date` is not defined `` rather than a misleading type-mismatch against the placeholder.
 
 **Limitations**:
 
