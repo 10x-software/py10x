@@ -44,8 +44,9 @@ Its traits:
 - its snapshots, a dict from our snapshot name to the provider's own value for it: a ticker part
   (`LDN_CLOSE` to `'CMPL'`), a column, or a time such as `'16:00'`.
 
-A snapshot that no provider serves, such as `MANUAL`, is an `MdSnapshot` with `ingested = False`. Its
-missing quote is simply missing: nothing is read and nothing is reported.
+Every snapshot is served by a provider. Ingesting a quote of a snapshot its provider has no value for
+fails loudly, as it does for a fixed data set such as `XX_DEV`. There is no `MANUAL` snapshot: a
+person's number for one quote is an override.
 
 A fixed data set, such as `XX_DEV` whose quotes were made by hand, is not a provider. Its quotes carry
 the name `'XX_DEV'`, but no provider has that name, so ingesting them throws: the provider lookup
@@ -81,8 +82,8 @@ Example, a source called 'Abu Dhabi': default 'Main BBG Table'; for the class
 `MdBasis` (`xxfin/md_basis.py`) is the base of quotes and curves. Its ID traits are `mkt_name`,
 `md_date` and `snapshot`, the name of an `MdSnapshot` (`CLOSE` by default).
 
-- A quote adds `md_provider_name`, the name of the `MdProvider` it comes from: `MktQuotable`, and
-  also `QuotableOverride`. A quote never knows a source.
+- A quote adds `md_provider_name`, the name of the `MdProvider` it comes from: `MktQuotable`. A quote
+  never knows a source.
 - A curve adds `md_source_name`, the name of its `MdSource`: `SyntheticMktDataWithoutMas` and
   everything below it. A curve resolves each of its input quotes through its source, because one
   curve's inputs may come from different providers (cash deposits and swaps of one SOFR curve; the
@@ -122,8 +123,7 @@ is derived from `TraitMethodError` for one reason: py10x replaces any other exce
 a getter by a `TraitMethodError` that keeps only its text, and this one comes out as it was raised.
 
 **PRICING (no ingesting).** A quote in the store is returned. A missing quote throws. The explicit
-opt-out is `_throw = False`, for lookups where a miss is normal: `MANUAL` snapshot lookups, history
-probes.
+opt-out is `_throw = False`, for lookups where a miss is normal, such as history probes.
 
 **INGESTING.**
 
@@ -171,6 +171,17 @@ a getter failed for another reason. They feed the exceptions report.
   INGESTING context a missing neighbor is ingested and saved, and a neighbor's own override applies,
   so overrides can chain.
 - The quotes an override computes from are ingested and saved even if no instrument uses them.
+- An override is keyed by the quote it overrides: the quote's class and ID. Its own class says only
+  what it does: the average of the previous and next business day (`QuotableOverride`), an
+  interpolation between two tenors (`QuotableOverrideMissingTenor`), or a number set by a person
+  (`QuotableOverrideManual`). Every class fits a quote of any class.
+- A quote has at most one override. A unique index on the key holds that, so the store says exactly
+  what applies.
+- A person's number is in the quote's own units. A correction made after the quote was ingested takes
+  effect with a REFRESH run.
+- `QuotableOverride.of(quotable_class, id_values, ...)` makes an override for a quote that is not
+  stored, for example from the missing-quotes report. The quote it builds to get the ID does not stay
+  in memory.
 
 ## Existing data and tools
 
@@ -192,22 +203,31 @@ a getter failed for another reason. They feed the exceptions report.
   `MdSource.ingest(quotables)`, which groups the quotes by provider and calls each provider's
   `ingest` with its group; a curve could then ingest all its missing inputs at once.
 - Ingesting inside a `Scenario`: py10x refuses a save there, and P&L explain prices inside Scenarios.
-- The rule for the `MANUAL` snapshot and its overrides.
 - A getter stops at its first missing quote. So a member reports one missing quote per run, and the
   quotes it would have asked for after that one are not ingested in that run.
 - Two overrides that need each other (the 5Y computed from the 4Y, and the 4Y from the 5Y): while
   one quote is being ingested it is in memory with no value, and the other's override finds it as
   existing. It shows up as a failed getter, not as a clear message.
 - Looking for an override is one more store query per ingested quote.
-- xx-fin-domain: `MktQuotableSaver` and `dev_data_helpers/test_mkt_data_create.py` call
-  `override.fill(q, adaptor)`. They drop the argument with the next py10x release.
+- xx-fin-domain sees py10x's Python at once (an editable install), so its two callers of
+  `override.fill(q, adaptor)` are broken now: `MktQuotableSaver` and
+  `dev_data_helpers/test_mkt_data_create.py`. Both are only on the path of the hand-run
+  `xxfin_testing/dev_data_helpers/RUN_ME.py`. Dropping the argument is not enough: `fill` gets the
+  neighbor quotes through `existing_instance()`, so they must be stored or ingested first. Both go
+  away when `MktQuotableSaver` is retired.
+- Overrides stored with the old key must be deleted before a new one is saved. They have no
+  `quotable_id`, and the unique index probably cannot be built over them (not run).
+- py10x gives an ID only from an object, so `QuotableOverride.quotable_id_of` builds the quote in a
+  scope of its own. It takes the ID values before the scope: inside an inner scope,
+  `id_trait_values()` and `morph()` of an object made outside raise "ID trait not yet computed". That
+  may be a kernel bug; it is not written up.
 
 ## What is applied (2026-12-14)
 
 - Applied: the parts (`xxfin/md_source.py`, `xxfin/bbg/`), how market data is identified, the
   consumers, the PRICING, INGESTING and REFRESH modes, the ingestion run
-  (`FinBasket.ingest_mkt_data()`, `MissingMktQuoteError`), and the override first when ingesting.
+  (`FinBasket.ingest_mkt_data()`, `MissingMktQuoteError`), the override first when ingesting, the
+  override keyed by its quote, and `QuotableOverrideManual` in place of the `MANUAL` snapshot.
   A quote that cannot be filled is removed from memory (`evict_from_cache()`), so the next lookup
   does not find it as existing. A refresh fills the stored quote in the current scope.
-- Not yet applied: the rule for the `MANUAL` snapshot, `XX_TEST` as a BBG provider, retiring
-  `MktQuotableSaver`.
+- Not yet applied: `XX_TEST` as a BBG provider, retiring `MktQuotableSaver`.

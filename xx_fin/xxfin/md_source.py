@@ -107,8 +107,6 @@ class MdReaderRelTable(MdReader):
 class MdSnapshot(NamedTraitable):
     """Ours: quotes and contexts hold its name; each provider gives it a value of its own (MdProvider.snapshots)."""
 
-    ingested: bool = T(True)    // 'False if no provider serves it, e.g. MANUAL: its quotes are simply missing when ingesting'
-
 
 class MdProvider(NamedTraitable):
     """Quotes hold its name; it contains the vendor's name, e.g. BBG for Bloomberg."""
@@ -120,11 +118,9 @@ class MdProvider(NamedTraitable):
     def ingest(self, q: MktQuotable, md_date: date, snapshot: str) -> list[str]:
         """
         Fills q from the reader's records for the snapshot (an MdSnapshot's name).
-        Returns the tickers with no record (nothing filled), empty if q is filled; None if the snapshot is not ingested (nothing read).
+        Returns the tickers with no record (nothing filled), empty if q is filled.
         """
-        if not MdSnapshot.existing_instance(name = snapshot).ingested:
-            return None
-
+        MdSnapshot.existing_instance(name = snapshot)   #-- a name that is no MdSnapshot is a typo: it raises here
         assert snapshot in self.snapshots, f'{self.name}: no value for the snapshot {snapshot}'
         snapshot_value  = self.snapshots[snapshot]
         adapter         = self.adapter_base.adapter_class(type(q))

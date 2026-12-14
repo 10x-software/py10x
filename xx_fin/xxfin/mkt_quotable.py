@@ -4,11 +4,11 @@ from datetime import date
 from typing import Self
 
 import numpy
-from core_10x.exec_control import BTP, UPWARD_DEPS_OFF, BoundTrait, GraphDeps
+from core_10x.exec_control import BTP, GRAPH_OFF, UPWARD_DEPS_OFF, BoundTrait, GraphDeps
 from core_10x.rc import RC_TRUE
 from core_10x.trait_filter import f
 from core_10x.trait_method_error import TraitMethodError
-from core_10x.traitable import RC, RT, Bundle, M, T
+from core_10x.traitable import RC, RT, Bundle, Index, M, T
 from xxcommon.curve import DateCurve
 from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
 
@@ -87,7 +87,7 @@ class MktQuotable(MdBasis):
     def ingest(self) -> bool:
         """
         Fills the quote and saves it: by its provider's override for it, if there is one, otherwise from the provider's raw data.
-        Returns False, with nothing changed, if the snapshot is not ingested or a ticker has no record.
+        Returns False, with nothing changed, if a ticker has no record.
         """
         #-- the getter that asked for the quote must not become a parent of its nodes: evicting the quote invalidates them (set/invalidate during get)
         with UPWARD_DEPS_OFF():
@@ -97,7 +97,7 @@ class MktQuotable(MdBasis):
             else:
                 md_provider = MdProvider.existing_instance(name = self.md_provider_name)
                 missing     = md_provider.ingest(self, self.md_date, self.snapshot)
-                if missing is None or missing:
+                if missing:
                     return False
 
             self.save().throw()
@@ -134,50 +134,84 @@ class MktDeps(GraphDeps):
         super().__init__(graph, bound_trait, inputs_spec)
 
 
-class QuotableOverride(Bundle, MdBasis):
-    s_id_override_attr = 'md_date'
+class QuotableOverride(Bundle):
+    """
+    Fills one quote in place of its provider's raw data; this class averages the quote of the previous and the next business day.
+    Keyed by the quote it overrides: the quote's class and ID. A quote has at most one override, of whatever class.
+    """
+    s_id_override_attr                  = 'md_date'
+    s_indices                           = [Index('one_override_per_quote', [('quotable_class', 1), ('quotable_id', 1)], unique = True)]
 
-    md_provider_name: str               = T(T.ID | T.NOT_EMPTY)     // 'the name of the MdProvider of the quote it overrides'
     quotable_class: type[MktQuotable]   = T(T.ID)
+    quotable_id: str                    = T(T.ID)   // 'the ID of the quote it overrides'
+
+    @staticmethod
+    def quotable_id_of(quotable_class: type[MktQuotable], id_values: dict) -> str:
+        """Returns the ID of the quote of quotable_class with these ID values."""
+        #-- a quote built here only for its ID must not stay in memory: a lookup would find it as existing
+        with GRAPH_OFF():
+            return quotable_class(**id_values).id_value()
 
     @classmethod
-    def save_many(cls, quotable: MktQuotable, end_date: date = None, replace = False, **kwargs) -> RC:
-        quotable_class  = quotable.__class__
-        calendar        = quotable.mkt_conventions.calendar
-        start_date      = quotable.md_date
-        end_date        = end_date or start_date
-        dt_range        = (date.fromordinal(dt) for dt in range(start_date.toordinal(), end_date.toordinal()+1))
-        overrides       = (
-            cls.new_or_update(
-                quotable_class=quotable_class,
-                **quotable.id_trait_values(md_date = dt),
-                **kwargs
-            ) for dt in dt_range
-        )
-        return sum(
-            (
-                override.save() for override in overrides
-                if calendar.is_bizday(override.md_date) and (replace or not override.get_revision())
-            ),
-            RC(True)
+    def of(cls, quotable_class: type[MktQuotable], id_values: dict, **trait_values) -> Self:
+        """Returns the override of this class for the quote of quotable_class with these ID values, with trait_values set; not saved."""
+        return cls.new_or_update(
+            quotable_class  = quotable_class,
+            quotable_id     = cls.quotable_id_of(quotable_class, id_values),
+            **trait_values
         )
 
     @classmethod
-    def find(cls, quotable: MktQuotable, reload: bool = True):
-        found = cls.load_many(
+    def find_by_key(cls, quotable_class: type[MktQuotable], quotable_id: str, reload: bool = True) -> Self:
+        """Returns the stored override of the quote, of whatever class; None if it has none."""
+        found = QuotableOverride.load_many(
             f(
-                f(
-                    f(**quotable.id_trait_values()),
-                    quotable.s_dir,
-                ),
-                quotable_class = quotable.__class__,
+                quotable_class  = quotable_class,
+                quotable_id     = quotable_id,
             ),
             reload = reload,
         )
         if found:
             assert len(found) == 1
             return found[0]
+
         return None
+
+    @classmethod
+    def find(cls, quotable: MktQuotable, reload: bool = True) -> Self:
+        return cls.find_by_key(quotable.__class__, quotable.id_value(), reload)
+
+    @classmethod
+    def save_many(cls, quotable: MktQuotable, end_date: date = None, replace = False, **kwargs) -> RC:
+        """
+        Saves an override of this class for the quote on each business day from its md_date to end_date.
+        A day whose quote already has an override, of whatever class, is skipped; with replace that override is replaced.
+        """
+        quotable_class  = quotable.__class__
+        calendar        = quotable.mkt_conventions.calendar
+        start_date      = quotable.md_date
+        end_date        = end_date or start_date
+        rc              = RC(True)
+        for dt in (date.fromordinal(n) for n in range(start_date.toordinal(), end_date.toordinal() + 1)):
+            if not calendar.is_bizday(dt):
+                continue
+
+            quotable_id = cls.quotable_id_of(quotable_class, quotable.id_trait_values(md_date = dt))
+            existing    = cls.find_by_key(quotable_class, quotable_id)
+            if existing is not None:
+                if not replace:
+                    continue
+
+                if existing.__class__ is not cls:
+                    rc <<= existing.delete()
+
+            rc <<= cls.new_or_update(
+                quotable_class  = quotable_class,
+                quotable_id     = quotable_id,
+                **kwargs
+            ).save()
+
+        return rc
 
     def id_override_attr_values(self, quotable: MktQuotable) -> tuple[date, date]:
         calendar    = quotable.mkt_conventions.calendar
@@ -204,7 +238,6 @@ class QuotableOverride(Bundle, MdBasis):
 class QuotableOverrideMissingTenor(QuotableOverride):
     s_id_override_attr  = 'tenor'
 
-    tenor: RDate        = T(T.ID)
     prev_tenor: RDate   = T()
     next_tenor: RDate   = T()
 
@@ -224,3 +257,12 @@ class QuotableOverrideMissingTenor(QuotableOverride):
             values              = quotes,
             beginning_of_time   = to_date(self.prev_tenor),
         ).value(to_date(quotable.tenor))
+
+
+class QuotableOverrideManual(QuotableOverride):
+    """A number set by a person for one quote."""
+
+    quote: float = T()
+
+    def set_quote(self, quotable: MktQuotable):
+        quotable.quote = self.quote

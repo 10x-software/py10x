@@ -12,7 +12,7 @@ from xxfin.bbg.ir_swap_quotable_bbg import IRSwapQuotableBbgMdAdapter
 from xxfin.fin_instrument import FinBasket, FinInstrument
 from xxfin.ir_swap_quotable import IRSwapQuotable
 from xxfin.md_source import MdAdapter, MdProvider, MdReaderRelTable, MdSnapshot, MdSource
-from xxfin.mkt_quotable import MissingMktQuoteError, QuotableOverrideMissingTenor
+from xxfin.mkt_quotable import MissingMktQuoteError, QuotableOverride, QuotableOverrideManual, QuotableOverrideMissingTenor
 from xxfin.pricing_context import PRICING_MODE, PricingContext
 
 
@@ -61,7 +61,7 @@ def md_date():
 
 @pytest.fixture
 def md_db(tmp_path, monkeypatch, md_date):
-    """A DuckDB file with one table per snapshot case, and our snapshots CLOSE, LDN_CLOSE and MANUAL (not ingested).
+    """A DuckDB file with one table per snapshot case, and our snapshots CLOSE and LDN_CLOSE.
     It returns no Traitable: test_isolation fails a test whose fixture still holds one."""
     monkeypatch.chdir(tmp_path)  #-- a relative file name: the duckdb URI loses a Windows drive
     con = duckdb.connect('md.duckdb')
@@ -75,8 +75,8 @@ def md_db(tmp_path, monkeypatch, md_date):
 
     EnvVars.main_vault_uri = 'duckdb://localhost/test_md_source_vault'
     Traitable.vault_store.clear()
-    for name, ingested in (('CLOSE', True), ('LDN_CLOSE', True), ('MANUAL', False)):
-        MdSnapshot(name = name, ingested = ingested, _update = True).save()
+    for name in ('CLOSE', 'LDN_CLOSE'):
+        MdSnapshot(name = name).save()
 
 
 
@@ -176,10 +176,6 @@ def test_ingest_no_record_returns_the_missing_ticker_and_fills_nothing(md_db, md
     monkeypatch.setattr(IRSwapQuotableBbgMdAdapter, 'fill_single', classmethod(lambda cls, *args: pytest.fail('filled')))
     q = IRSwapQuotable(tenor = RDate('5Y'), **PricingContext.current().id_values_for_quotable(IRSwapQuotable, 'SONIA'))
     assert bbg_provider().ingest(q, md_date, 'CLOSE') == ['BPSWS5 Curncy']
-
-
-def test_ingest_a_snapshot_not_ingested_reads_nothing(md_db, md_date):
-    assert bbg_provider().ingest(sofr_5y(), md_date, 'MANUAL') is None
 
 
 def test_ingest_a_snapshot_with_no_value_raises(md_db, md_date):
@@ -305,11 +301,6 @@ def test_a_quote_with_no_raw_record_is_missing_in_ingesting_mode(md_db):
     assert IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SONIA')) is None
     pc.pricing_mode = PRICING_MODE.PRICING
     assert IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SONIA')) is None
-
-
-def test_a_quote_of_a_snapshot_not_ingested_is_missing_in_ingesting_mode(md_db):
-    pc = switch_to_test_source(PRICING_MODE.INGESTING)
-    assert IRSwapQuotable.existing_instance(_throw = False, **(swap_5y_values(pc, 'SOFR') | dict(snapshot = 'MANUAL'))) is None
 
 
 def stored_swap_5y(pc: PricingContext, mkt_name: str, quote: float) -> IRSwapQuotable:
@@ -464,8 +455,8 @@ def test_ingest_mkt_data_goes_on_past_a_missing_quote_and_a_failing_getter(md_db
         sofr    = SwapQuoteInstrument(mkt_name = 'SOFR')
         basket  = FinBasket.of((sonia, 1.), (broken, 1.), (sofr, 1.))
 
-        missing_quotes, failed = basket.ingest_mkt_data()
-        q = IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SOFR'))
+        missing_quotes, failed  = basket.ingest_mkt_data()
+        q                       = IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SOFR'))
         try:
             assert list(missing_quotes) == [sonia]
             assert missing_quotes[sonia].quotable_class is IRSwapQuotable
@@ -506,11 +497,11 @@ def add_bbg_records(md_date, **px_last_by_ticker_root):
 
 def stored_5y_override(pc: PricingContext, mkt_name: str) -> QuotableOverrideMissingTenor:
     """Returns a saved override: the 5Y quote is interpolated between the 4Y and the 6Y."""
-    override = QuotableOverrideMissingTenor.new_or_update(
-        quotable_class  = IRSwapQuotable,
-        prev_tenor      = RDate('4Y'),
-        next_tenor      = RDate('6Y'),
-        **swap_5y_values(pc, mkt_name),
+    override = QuotableOverrideMissingTenor.of(
+        IRSwapQuotable,
+        swap_5y_values(pc, mkt_name),
+        prev_tenor  = RDate('4Y'),
+        next_tenor  = RDate('6Y'),
     )
     override.save().throw()
     return override
@@ -595,4 +586,125 @@ def test_a_stored_overridden_quote_stays_when_a_neighbor_is_missing_in_refresh_m
         assert q5.refreshed
     finally:
         delete_stored_swaps(pc, 'SOFR', '5Y')
+        override.delete().throw()
+
+
+def test_a_missing_quote_gets_the_number_of_its_manual_override(md_db):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING)
+    with pytest.raises(MissingMktQuoteError) as exc_info:
+        IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SONIA'))
+
+    #-- straight from the report: the error names the quote
+    e        = exc_info.value
+    override = QuotableOverrideManual.of(e.quotable_class, e.id_values, quote = 0.045)
+    override.save().throw()
+    try:
+        q = IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SONIA'))
+        assert q.quote == 0.045
+        assert q.override_ref.id() == override.id()
+        assert IRSwapQuotable.exists_in_store(q.id())
+    finally:
+        delete_stored_swaps(pc, 'SONIA', '5Y')
+        override.delete().throw()
+
+
+def test_a_stored_quote_gets_the_number_of_its_manual_override_in_refresh_mode(md_db):
+    pc       = switch_to_test_source(PRICING_MODE.INGESTING)
+    q5       = stored_swap(pc, 'SOFR', '5Y', 0.0384)
+    override = QuotableOverrideManual.of(IRSwapQuotable, q5.id_trait_values(), quote = 0.0348)
+    override.save().throw()
+    try:
+        #-- INGESTING alone does not fill a stored quote again
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.0384
+
+        pc.pricing_mode = PRICING_MODE.INGESTING | PRICING_MODE.REFRESH
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.0348
+        assert q5._rev == 2
+        assert q5.override_ref.id() == override.id()
+    finally:
+        delete_stored_swaps(pc, 'SOFR', '5Y')
+        override.delete().throw()
+
+
+def test_a_quote_has_one_override(md_db):
+    pc       = switch_to_test_source(PRICING_MODE.PRICING)
+    override = stored_5y_override(pc, 'SOFR')
+    try:
+        manual = QuotableOverrideManual.of(IRSwapQuotable, swap_5y_values(pc, 'SOFR'), quote = 0.0348)
+        assert not manual.save()
+        assert QuotableOverride.find_by_key(IRSwapQuotable, override.quotable_id).id() == override.id()
+    finally:
+        override.delete().throw()
+
+
+def test_the_date_average_override_fits_a_quote_with_a_tenor(md_db, md_date):
+    pc        = switch_to_test_source(PRICING_MODE.INGESTING)
+    values    = swap_5y_values(pc, 'SOFR')
+    override  = QuotableOverride.of(IRSwapQuotable, values)
+    neighbors = []
+    override.save().throw()
+    try:
+        #-- each lookup reports the next missing neighbor: the 5Y of the previous business day, then of the next one
+        for px_last in (3.8, 3.9):
+            with pytest.raises(MissingMktQuoteError) as exc_info:
+                IRSwapQuotable.existing_instance(**values)
+
+            neighbors.append(exc_info.value.id_values)
+            add_bbg_records(neighbors[-1]['md_date'], USOSFR5 = px_last)
+
+        assert neighbors[0]['md_date'] < md_date < neighbors[1]['md_date']
+
+        q = IRSwapQuotable.existing_instance(**values)
+        assert q.quote == pytest.approx(0.0385, abs = 1e-9)
+        assert q.override_ref.id() == override.id()
+    finally:
+        pc.pricing_mode = PRICING_MODE.PRICING  #-- a plain lookup: nothing is ingested on the way out
+        for id_values in (values, *neighbors):
+            stored = IRSwapQuotable.existing_instance(_throw = False, **id_values)
+            if stored is not None:
+                stored.delete().throw()
+
+        override.delete().throw()
+
+
+def test_save_many_skips_a_quote_that_has_an_override_and_replaces_it_when_asked(md_db):
+    pc       = switch_to_test_source(PRICING_MODE.PRICING)
+    values   = swap_5y_values(pc, 'SOFR')
+    tenors   = dict(prev_tenor = RDate('4Y'), next_tenor = RDate('6Y'))
+    manual   = QuotableOverrideManual.of(IRSwapQuotable, values, quote = 0.0348)
+    quotable = IRSwapQuotable(**values)
+    manual.save().throw()
+    try:
+        QuotableOverrideMissingTenor.save_many(quotable, **tenors).throw()
+        assert QuotableOverride.find(quotable).id() == manual.id()
+
+        QuotableOverrideMissingTenor.save_many(quotable, replace = True, **tenors).throw()
+        found = QuotableOverride.find(quotable)
+        assert isinstance(found, QuotableOverrideMissingTenor)
+        assert (found.prev_tenor, found.next_tenor) == (RDate('4Y'), RDate('6Y'))
+    finally:
+        found = QuotableOverride.find(quotable)
+        if found is not None:
+            found.delete().throw()
+
+        quotable.evict_from_cache()     #-- built only as the pattern for save_many: never stored
+
+
+def test_of_leaves_no_quote_in_memory(md_db):
+    pc     = switch_to_test_source(PRICING_MODE.PRICING)
+    values = swap_5y_values(pc, 'SOFR')
+    QuotableOverrideManual.of(IRSwapQuotable, values, quote = 0.0348)
+    assert IRSwapQuotable.existing_instance(_throw = False, **values) is None
+
+
+def test_the_number_of_a_manual_override_can_be_changed(md_db):
+    pc     = switch_to_test_source(PRICING_MODE.PRICING)
+    values = swap_5y_values(pc, 'SOFR')
+    QuotableOverrideManual.of(IRSwapQuotable, values, quote = 0.0348).save().throw()
+    override = QuotableOverrideManual.of(IRSwapQuotable, values, quote = 0.035)
+    try:
+        #-- the unique index must not take a new revision of the same override for a second override
+        override.save().throw()
+        assert (override.quote, override._rev) == (0.035, 2)
+    finally:
         override.delete().throw()
