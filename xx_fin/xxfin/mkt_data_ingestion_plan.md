@@ -135,6 +135,8 @@ probes.
     the values.
 - If any of the quote's symbols has no row, the whole quote is missing: nothing is saved, and the
   lookup throws as in PRICING.
+- If a quote that an override computes from is missing, the lookup throws for that quote, not for
+  the overridden one: it is the quote whose raw data has to be found.
 - A lookup with `_throw = False` still ingests, so that probes see the raw data (for example
   `active_contracts_with_exp_dates(..., cap_to_available = True)`); on a miss it returns None.
 
@@ -142,7 +144,9 @@ probes.
 process: the quote itself remembers it (the runtime flag `MktQuotable.refreshed`), so every context
 gets the corrected value and none reads it twice. A missing quote is saved, and a stored one gets a
 new revision if its value changed. Both versions are kept. A stored quote with no raw record stays
-as it is. `REFRESH` without `INGESTING` is rejected when the mode is set.
+as it is. A stored quote with an override is computed again from the quotes the override uses, each
+of them refreshed first; if one of them is missing, it stays as it is too. `REFRESH` without
+`INGESTING` is rejected when the mode is set.
 
 "Any kind of ingesting" is tested with the `INGESTING` bit alone.
 
@@ -166,6 +170,7 @@ a getter failed for another reason. They feed the exceptions report.
 - An override gets its neighbor quotes through `existing_instance()`, like any other lookup. In an
   INGESTING context a missing neighbor is ingested and saved, and a neighbor's own override applies,
   so overrides can chain.
+- The quotes an override computes from are ingested and saved even if no instrument uses them.
 
 ## Existing data and tools
 
@@ -190,13 +195,19 @@ a getter failed for another reason. They feed the exceptions report.
 - The rule for the `MANUAL` snapshot and its overrides.
 - A getter stops at its first missing quote. So a member reports one missing quote per run, and the
   quotes it would have asked for after that one are not ingested in that run.
+- Two overrides that need each other (the 5Y computed from the 4Y, and the 4Y from the 5Y): while
+  one quote is being ingested it is in memory with no value, and the other's override finds it as
+  existing. It shows up as a failed getter, not as a clear message.
+- Looking for an override is one more store query per ingested quote.
+- xx-fin-domain: `MktQuotableSaver` and `dev_data_helpers/test_mkt_data_create.py` call
+  `override.fill(q, adaptor)`. They drop the argument with the next py10x release.
 
 ## What is applied (2026-12-14)
 
 - Applied: the parts (`xxfin/md_source.py`, `xxfin/bbg/`), how market data is identified, the
-  consumers, the PRICING, INGESTING and REFRESH modes, and the ingestion run
-  (`FinBasket.ingest_mkt_data()`, `MissingMktQuoteError`). A quote that cannot be filled is removed
-  from memory (`evict_from_cache()`), so the next lookup does not find it as existing. A refresh
-  fills the stored quote in the current scope.
-- Not yet applied: the override first when ingesting, `XX_TEST` as a BBG provider, retiring
+  consumers, the PRICING, INGESTING and REFRESH modes, the ingestion run
+  (`FinBasket.ingest_mkt_data()`, `MissingMktQuoteError`), and the override first when ingesting.
+  A quote that cannot be filled is removed from memory (`evict_from_cache()`), so the next lookup
+  does not find it as existing. A refresh fills the stored quote in the current scope.
+- Not yet applied: the rule for the `MANUAL` snapshot, `XX_TEST` as a BBG provider, retiring
   `MktQuotableSaver`.

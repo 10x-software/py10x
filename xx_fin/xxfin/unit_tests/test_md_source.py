@@ -12,7 +12,7 @@ from xxfin.bbg.ir_swap_quotable_bbg import IRSwapQuotableBbgMdAdapter
 from xxfin.fin_instrument import FinBasket, FinInstrument
 from xxfin.ir_swap_quotable import IRSwapQuotable
 from xxfin.md_source import MdAdapter, MdProvider, MdReaderRelTable, MdSnapshot, MdSource
-from xxfin.mkt_quotable import MissingMktQuoteError
+from xxfin.mkt_quotable import MissingMktQuoteError, QuotableOverrideMissingTenor
 from xxfin.pricing_context import PRICING_MODE, PricingContext
 
 
@@ -485,3 +485,114 @@ def test_ingest_mkt_data_needs_an_ingesting_context(md_db):
     switch_to_test_source(PRICING_MODE.PRICING)
     with pytest.raises(AssertionError, match = 'INGESTING'):
         FinBasket.of((SwapQuoteInstrument(mkt_name = 'SOFR'), 1.)).ingest_mkt_data()
+
+
+#===================================================================================================================================
+#   QuotableOverride when ingesting
+#===================================================================================================================================
+
+
+def swap_values(pc: PricingContext, mkt_name: str, tenor: str) -> dict:
+    return swap_5y_values(pc, mkt_name) | dict(tenor = RDate(tenor))
+
+
+def add_bbg_records(md_date, **px_last_by_ticker_root):
+    con = duckdb.connect('md.duckdb')
+    for ticker_root, px_last in px_last_by_ticker_root.items():
+        con.execute('insert into bbg values (?, ?, ?)', [f'{ticker_root} Curncy', md_date, px_last])
+
+    con.close()
+
+
+def stored_5y_override(pc: PricingContext, mkt_name: str) -> QuotableOverrideMissingTenor:
+    """Returns a saved override: the 5Y quote is interpolated between the 4Y and the 6Y."""
+    override = QuotableOverrideMissingTenor.new_or_update(
+        quotable_class  = IRSwapQuotable,
+        prev_tenor      = RDate('4Y'),
+        next_tenor      = RDate('6Y'),
+        **swap_5y_values(pc, mkt_name),
+    )
+    override.save().throw()
+    return override
+
+
+def stored_swap(pc: PricingContext, mkt_name: str, tenor: str, quote: float) -> IRSwapQuotable:
+    """Returns a quote saved by hand: its provider has not been asked for it."""
+    q       = IRSwapQuotable(**swap_values(pc, mkt_name, tenor))
+    q.quote = quote
+    q.save().throw()
+    return q
+
+
+def delete_stored_swaps(pc: PricingContext, mkt_name: str, *tenors):
+    pc.pricing_mode = PRICING_MODE.PRICING  #-- a plain lookup: nothing is ingested on the way out
+    for tenor in tenors:
+        q = IRSwapQuotable.existing_instance(_throw = False, **swap_values(pc, mkt_name, tenor))
+        if q is not None:
+            q.delete().throw()
+
+
+def test_a_missing_quote_with_an_override_is_computed_from_its_neighbors(md_db, md_date):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING)
+    add_bbg_records(md_date, USOSFR4 = 3.8, USOSFR6 = 3.9)
+    override = stored_5y_override(pc, 'SOFR')
+    try:
+        q = IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR'))
+
+        #-- between the 4Y and the 6Y: its own raw record (3.84) is not used
+        assert q.quote == pytest.approx(0.0385, abs = 1e-6)
+        assert q.override_ref.id() == override.id()
+        for tenor in ('4Y', '5Y', '6Y'):
+            assert IRSwapQuotable.exists_in_store(IRSwapQuotable.existing_instance(**swap_values(pc, 'SOFR', tenor)).id())
+    finally:
+        delete_stored_swaps(pc, 'SOFR', '4Y', '5Y', '6Y')
+        override.delete().throw()
+
+
+def test_a_missing_neighbor_of_an_override_is_the_quote_reported(md_db, md_date):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING)
+    add_bbg_records(md_date, USOSFR4 = 3.8)
+    override = stored_5y_override(pc, 'SOFR')
+    try:
+        with pytest.raises(MissingMktQuoteError) as exc_info:
+            IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR'))
+
+        assert exc_info.value.id_values == swap_values(pc, 'SOFR', '6Y')
+
+        #-- the 5Y is not left in memory for the next request to find
+        pc.pricing_mode = PRICING_MODE.PRICING
+        assert IRSwapQuotable.existing_instance(_throw = False, **swap_5y_values(pc, 'SOFR')) is None
+    finally:
+        delete_stored_swaps(pc, 'SOFR', '4Y')
+        override.delete().throw()
+
+
+def test_a_stored_overridden_quote_follows_its_neighbor_in_refresh_mode(md_db, md_date):
+    pc = switch_to_test_source(PRICING_MODE.INGESTING | PRICING_MODE.REFRESH)
+    add_bbg_records(md_date, USOSFR4 = 3.8, USOSFR6 = 3.9)
+    override = stored_5y_override(pc, 'SOFR')
+    q4       = stored_swap(pc, 'SOFR', '4Y', 0.037)     #-- its raw record says 0.038
+    q6       = stored_swap(pc, 'SOFR', '6Y', 0.039)
+    q5       = stored_swap(pc, 'SOFR', '5Y', 0.038)
+    try:
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == pytest.approx(0.0385, abs = 1e-6)
+        assert (q4.quote, q4._rev) == (0.038, 2)
+        assert (q6.quote, q6._rev) == (0.039, 1)
+        assert q5._rev == 2
+        assert q5.override_ref.id() == override.id()
+    finally:
+        delete_stored_swaps(pc, 'SOFR', '4Y', '5Y', '6Y')
+        override.delete().throw()
+
+
+def test_a_stored_overridden_quote_stays_when_a_neighbor_is_missing_in_refresh_mode(md_db):
+    pc       = switch_to_test_source(PRICING_MODE.INGESTING | PRICING_MODE.REFRESH)
+    override = stored_5y_override(pc, 'SOFR')
+    q5       = stored_swap(pc, 'SOFR', '5Y', 0.038)
+    try:
+        assert IRSwapQuotable.existing_instance(**swap_5y_values(pc, 'SOFR')).quote == 0.038
+        assert q5._rev == 1
+        assert q5.refreshed
+    finally:
+        delete_stored_swaps(pc, 'SOFR', '5Y')
+        override.delete().throw()

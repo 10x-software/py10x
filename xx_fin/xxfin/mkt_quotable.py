@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
-from typing import TYPE_CHECKING, Self
+from typing import Self
 
 import numpy
 from core_10x.exec_control import BTP, UPWARD_DEPS_OFF, BoundTrait, GraphDeps
@@ -15,9 +15,6 @@ from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
 from xxfin.md_basis import MdBasis
 from xxfin.md_source import MdProvider
 from xxfin.pricing_context import PricingContext
-
-if TYPE_CHECKING:
-    from xxfin.mkt_adaptor import MktDataAdaptor
 
 
 class MissingMktQuoteError(TraitMethodError):
@@ -62,7 +59,11 @@ class MktQuotable(MdBasis):
                 if q is not None:
                     q.refreshed = True
             elif pc.is_refreshing() and not q.refreshed:
-                q.ingest()
+                try:
+                    q.ingest()
+                except MissingMktQuoteError:
+                    pass    #-- a quote its override computes from is missing: the stored quote stays as it is, like one with no raw record
+
                 q.refreshed = True
 
         if q is None and _throw:
@@ -72,22 +73,32 @@ class MktQuotable(MdBasis):
 
     @classmethod
     def ingested_instance(cls, **trait_values) -> Self:
-        """Returns the quote filled from its provider's raw data and saved; None if the snapshot is not ingested or a ticker has no record."""
-        q = cls(**trait_values)
-        if not q.ingest():
-            q.evict_from_cache()    #-- a quote that could not be filled must not stay in memory: the next request would find it as existing
-            return None
+        """Returns the quote filled and saved by ingest(); None if ingest() returns False."""
+        q        = cls(**trait_values)
+        ingested = False
+        try:
+            ingested = q.ingest()
+        finally:
+            if not ingested:
+                q.evict_from_cache()    #-- a quote that could not be filled, by a False or by an exception, must not stay in memory: the next request would find it as existing
 
-        return q
+        return q if ingested else None
 
     def ingest(self) -> bool:
-        """Fills the quote from its provider's raw data and saves it. Returns False, with nothing changed, if the snapshot is not ingested or a ticker has no record."""
+        """
+        Fills the quote and saves it: by its provider's override for it, if there is one, otherwise from the provider's raw data.
+        Returns False, with nothing changed, if the snapshot is not ingested or a ticker has no record.
+        """
         #-- the getter that asked for the quote must not become a parent of its nodes: evicting the quote invalidates them (set/invalidate during get)
         with UPWARD_DEPS_OFF():
-            md_provider = MdProvider.existing_instance(name = self.md_provider_name)
-            missing     = md_provider.ingest(self, self.md_date, self.snapshot)
-            if missing is None or missing:
-                return False
+            override = QuotableOverride.find(self, reload = False)
+            if override:
+                override.fill(self)
+            else:
+                md_provider = MdProvider.existing_instance(name = self.md_provider_name)
+                missing     = md_provider.ingest(self, self.md_date, self.snapshot)
+                if missing is None or missing:
+                    return False
 
             self.save().throw()
             return True
@@ -152,7 +163,7 @@ class QuotableOverride(Bundle, MdBasis):
         )
 
     @classmethod
-    def find(cls, quotable: MktQuotable):
+    def find(cls, quotable: MktQuotable, reload: bool = True):
         found = cls.load_many(
             f(
                 f(
@@ -160,7 +171,8 @@ class QuotableOverride(Bundle, MdBasis):
                     quotable.s_dir,
                 ),
                 quotable_class = quotable.__class__,
-            )
+            ),
+            reload = reload,
         )
         if found:
             assert len(found) == 1
@@ -172,19 +184,20 @@ class QuotableOverride(Bundle, MdBasis):
         value       = quotable.get_value(self.s_id_override_attr)
         return calendar.prev_bizday(value), calendar.next_bizday(value)
 
-    def quotes(self, quotable, adaptor):
+    def quotes(self, quotable: MktQuotable) -> list:
+        quotable_class = quotable.__class__
         return [
-            adaptor.fill(quotable.morph(**{self.s_id_override_attr: value})).quote
+            quotable_class.existing_instance(**quotable.id_trait_values(**{self.s_id_override_attr: value})).quote
             for value in self.id_override_attr_values(quotable) if value
         ]
 
-    def set_quote(self, quotable: MktQuotable, adaptor: MktDataAdaptor):
+    def set_quote(self, quotable: MktQuotable):
         # missing or bad value for date - take an average of the previous date and new one
-        quotes          = self.quotes(quotable, adaptor)
+        quotes          = self.quotes(quotable)
         quotable.quote  = sum(quotes)/len(quotes)
 
-    def fill(self, quotable: MktQuotable, adaptor: MktDataAdaptor):
-        self.set_quote(quotable, adaptor)
+    def fill(self, quotable: MktQuotable):
+        self.set_quote(quotable)
         quotable.override_ref = self
 
 
@@ -198,9 +211,9 @@ class QuotableOverrideMissingTenor(QuotableOverride):
     def id_override_attr_values(self, quotable: MktQuotable) -> tuple[RDate, RDate]:
         return self.prev_tenor, self.next_tenor
 
-    def set_quote(self, quotable: MktQuotable, adaptor: MktDataAdaptor):
+    def set_quote(self, quotable: MktQuotable):
         # missing or bad value for tenor - linear interpolation between previous and next tenor
-        quotes = self.quotes(quotable, adaptor)
+        quotes = self.quotes(quotable)
         if not self.next_tenor:
             quotable.quote = quotes[0]
             return
