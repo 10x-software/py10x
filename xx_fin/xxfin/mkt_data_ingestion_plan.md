@@ -185,19 +185,14 @@ a getter failed for another reason. They feed the exceptions report.
 
 ## Existing data and tools
 
-- Fixed sets such as `XX_DEV` are not providers: their quotes carry the name only. `XX_TEST` becomes
-  a BBG provider that reads the local `data` table.
+- Fixed sets such as `XX_DEV` are not providers: their quotes carry the name only. A set read from a
+  table of BBG tickers is a BBG provider: the adapters of `xxfin/bbg/` and an `MdReaderRelTable`.
 - A backfill (for example a year of history for every market in the scopes) has no machinery of its
   own: for each date, an INGESTING context and `existing_instance()` for every quote the scopes list.
-  `MktQuotableSaver` (`xxfin_testing/mkt_quotable_savers.py`) will be retired.
-- The old adaptor layer is still in py10x: `xxfin/mkt_adaptor.py`, `xxfin/bbg_adaptors/`,
-  `dev_data_helpers/bbg_dev_connector_create.py`, and the tests `test_bbg_adaptors.py` and
-  `test_bbg_adaptor_reconciliation.py`. xx-fin-domain still stands on it: the BBG ticker rule of the
-  commodity future (`xxfin_commod/bbg_adaptors/`), the table connector
-  (`xxfin_testing/table_bbg_connector.py`, `bbg_connector_bootstrap.py`), and `MktQuotableSaver`
-  with `dev_data_helpers/test_mkt_data_create.py`. The order: first xx-fin-domain moves off it
-  (`XX_TEST` as a BBG provider, the commodity ticker rule as an `MdAdapter`, `MktQuotableSaver` and
-  the table connector retired), then py10x deletes the whole layer in one change.
+- The old adaptor layer is removed: `xxfin/mkt_adaptor.py`, `xxfin/bbg_adaptors/`,
+  `dev_data_helpers/bbg_dev_connector_create.py` and their tests. `BbgMdReader` in `xxfin/bbg/` reads
+  from Bloomberg itself, the dev data makes a `BBG` provider with it, and the reconciliation test
+  runs on the new adapters.
 
 ## Open points and TODOs
 
@@ -217,12 +212,6 @@ a getter failed for another reason. They feed the exceptions report.
   one quote is being ingested it is in memory with no value, and the other's override finds it as
   existing. It shows up as a failed getter, not as a clear message.
 - Looking for an override is one more store query per ingested quote.
-- xx-fin-domain sees py10x's Python at once (an editable install), so its two callers of
-  `override.fill(q, adaptor)` are broken now: `MktQuotableSaver` and
-  `dev_data_helpers/test_mkt_data_create.py`. Both are only on the path of the hand-run
-  `xxfin_testing/dev_data_helpers/RUN_ME.py`. Dropping the argument is not enough: `fill` gets the
-  neighbor quotes through `existing_instance()`, so they must be stored or ingested first. Both go
-  away when `MktQuotableSaver` is retired.
 - Overrides stored with the old key must be deleted before a new one is saved. They have no
   `quotable_id`, and the unique index probably cannot be built over them (not run).
 - py10x gives an ID only from an object, so `QuotableOverride.quotable_id_of` builds the quote in a
@@ -238,7 +227,6 @@ a getter failed for another reason. They feed the exceptions report.
   override keyed by its quote, and `QuotableOverrideManual` in place of the `MANUAL` snapshot.
   A quote that cannot be filled is removed from memory (`evict_from_cache()`), so the next lookup
   does not find it as existing. A refresh fills the stored quote in the current scope.
-  `xxfin/mkt_data_basis.py` (`MktDataBasis`) and `xxfin/snapshot.py` (the `SNAPSHOT` constant) are
-  removed.
-- Not yet applied: `XX_TEST` as a BBG provider, retiring `MktQuotableSaver`, and after them the
-  removal of the old adaptor layer.
+  `xxfin/mkt_data_basis.py` (`MktDataBasis`), `xxfin/snapshot.py` (the `SNAPSHOT` constant) and the
+  old adaptor layer are removed. `QuotableOverride.save_many()` takes the class of the quote and its
+  ID values.
