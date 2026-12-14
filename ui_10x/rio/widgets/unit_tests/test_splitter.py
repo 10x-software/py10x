@@ -8,6 +8,7 @@ DOM shows whether that came out right.
 
 import asyncio
 
+import rio.testing
 import rio.testing.browser_client
 import ui_10x.rio.widgets as ux
 from ui_10x.rio.component_builder import DynamicComponent
@@ -207,6 +208,48 @@ def test_stretch_factor_of_a_missing_pane_is_ignored() -> None:
     for index in (1, -1):
         widget.set_stretch_factor(index, 2)
     assert widget['child_proportions'] == [1]
+
+
+async def test_remove_widget_ignores_a_negative_index() -> None:
+    """As set_stretch_factor: -1 is not the last pane, and must not shift dragged sizes."""
+    widget = _widget(1, labels = ('only',))
+    async with rio.testing.DummyClient(lambda: DynamicComponent(widget)):
+        mounted                 = widget.subcomponent
+        mounted._dragged_sizes  = {0: 40}
+        mounted._natural_sizes  = {0: 12}
+        widget.remove_widget(-1)
+        assert len(widget.get_children()) == 1
+        assert widget._kwargs['child_proportions'] == [1]
+        assert list(mounted.child_proportions) == [1]
+        assert mounted._dragged_sizes == {0: 40}
+        assert mounted._natural_sizes == {0: 12}
+
+
+async def test_remove_of_a_pane_not_on_the_mounted_splitter() -> None:
+    """A pane added since the last build is only in the widget lists. Removing it must not index the mounted ones."""
+    widget = _widget(4, 5)
+    async with rio.testing.DummyClient(lambda: DynamicComponent(widget)):
+        mounted                 = widget.subcomponent
+        mounted._dragged_sizes  = {0: 30}
+        widget.add_widget(ux.Label('C'))
+        widget.remove_widget(2)  #-- before the add's refresh, so the mounted splitter is still shorter
+        assert len(widget.get_children()) == 2
+        assert widget._kwargs['child_proportions'] == [4, 5]
+        assert list(mounted.child_proportions) == [4, 5]
+        assert mounted._dragged_sizes == {0: 30}
+
+
+async def test_remove_of_a_mounted_pane_while_another_is_pending() -> None:
+    """The new pane stays. The mounted pane goes, and the panes after it keep their dragged sizes."""
+    widget = _widget(1, 2, 3, labels = ('A', 'B', 'C'))
+    async with rio.testing.DummyClient(lambda: DynamicComponent(widget)):
+        mounted                 = widget.subcomponent
+        mounted._dragged_sizes  = {0: 10, 2: 30}
+        widget.add_widget(ux.Label('D'))
+        widget.remove_widget(1)
+        assert widget._kwargs['child_proportions'] == [1, 3, 1]
+        assert list(mounted.child_proportions) == [1, 3]
+        assert mounted._dragged_sizes == {0: 10, 1: 30}
 
 
 async def test_single_pane_joined_by_another_keeps_a_dragged_split() -> None:

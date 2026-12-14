@@ -58,8 +58,11 @@ class Splitter(Widget, i.Splitter):
         self.force_update()
 
     def remove_widget(self, widget_index: int):
+        if widget_index < 0:  #-- del would take the last pane; -1 is not a pane, as set_stretch_factor
+            return
         del self.get_children()[widget_index]
         del self._kwargs['child_proportions'][widget_index]
-        if rendered := self.subcomponent:
+        #-- a pane added since the last build is not on the mounted splitter yet
+        if (rendered := self.subcomponent) and widget_index < len(rendered.child_proportions):
             rendered.forget_pane(widget_index)
         self.force_update()

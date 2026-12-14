@@ -183,7 +183,7 @@ class TableView(Widget, i.TableView):
 
     def _ensure_grid(self) -> TraitableTableGrid:
         grid = self.subcomponent
-        if not isinstance(grid, TraitableTableGrid):
+        if grid is None:
             grid                = TraitableTableGrid(
                 rev     = self._rev,
                 headers = tuple(self.header_labels),
@@ -194,11 +194,15 @@ class TableView(Widget, i.TableView):
             self.subcomponent   = grid
         return grid
 
+    def _bind_row_press(self, grid: TraitableTableGrid) -> None:
+        #-- _row listens only when this is already set, so a connect after build must write the live grid
+        grid.on_row_press = self.callback(self._press_row) if self._selection_callback else None
+
     def build(self) -> rio.Component:
-        grid                = self._ensure_grid()
-        grid.headers        = tuple(self.header_labels)
-        grid.rows           = self._snapshot_rows()
-        grid.on_row_press   = self.callback(self._press_row) if self._selection_callback else None
+        grid            = self._ensure_grid()
+        grid.headers    = tuple(self.header_labels)
+        grid.rows       = self._snapshot_rows()
+        self._bind_row_press(grid)
         return grid
 
     def render_traitable(self, row: int, entity: Traitable | None):
@@ -208,7 +212,7 @@ class TableView(Widget, i.TableView):
         self._rev += 1
         rows = self._snapshot_rows()
         grid = self.subcomponent
-        if isinstance(grid, TraitableTableGrid):
+        if grid is not None:
             grid.headers    = tuple(self.header_labels)
             grid.rows       = rows
             grid.rev        = self._rev
@@ -223,6 +227,8 @@ class TableView(Widget, i.TableView):
 
     def selection_changed_connect(self, bound_method):
         self._selection_callback = self._without_strong_method_self(bound_method)
+        if self.subcomponent is not None:
+            self._bind_row_press(self.subcomponent)
 
     def _press_row(self, row: int):
         self._selected_row = None if row == self._selected_row else row

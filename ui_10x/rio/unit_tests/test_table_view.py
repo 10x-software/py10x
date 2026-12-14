@@ -6,6 +6,7 @@ import asyncio
 import gc
 import sys
 
+import rio.testing
 import rio.testing.browser_client
 import ui_10x.platform_interface as i
 from core_10x.exec_control import CACHE_ONLY
@@ -122,6 +123,48 @@ async def test_table_view_selection() -> None:
                     await client.playwright_page.locator('.rio-pointer-event-listener', has_text = letter).click()
                     await wait_for_js_value(client, _SELECTED, highlighted)
             assert selected == [*rows, None]
+        finally:
+            table.entities.clear()
+            table.component     = None
+            table.subcomponent  = None
+            selected.clear()
+            del table, rows
+            gc.collect()
+
+
+async def test_selection_changed_connect_after_build() -> None:
+    """The grid is already up: connect must install the click handler, and a later refresh must leave it there."""
+    with CACHE_ONLY():
+        row     = StyledCell(letter = 'X')
+        table   = TableView([row])
+        try:
+            async with rio.testing.DummyClient(lambda: DynamicComponent(table)):
+                grid = table.subcomponent
+                assert grid.on_row_press is None
+                table.selection_changed_connect(lambda _entity: None)
+                assert grid.on_row_press is not None
+                table.render_traitable(-1, None)
+                assert grid.on_row_press is not None
+        finally:
+            table.entities.clear()
+            table.component     = None
+            table.subcomponent  = None
+
+
+async def test_table_view_selection_after_show() -> None:
+    """Connecting once the table is on screen still selects the pressed row."""
+    with CACHE_ONLY():
+        rows        = [StyledCell(letter = letter) for letter in 'XY']
+        table       = TableView(rows)
+        selected    = []
+        try:
+            async with rio.testing.BrowserClient(lambda _table = table: DynamicComponent(_table)) as client:
+                await asyncio.sleep(UI_SETTLE_S)
+                table.selection_changed_connect(selected.append)
+                await client.wait_for_refresh()
+                await client.playwright_page.locator('.rio-pointer-event-listener', has_text = 'X').click()
+                await wait_for_js_value(client, _SELECTED, 'X')
+            assert selected == [rows[0]]
         finally:
             table.entities.clear()
             table.component     = None
