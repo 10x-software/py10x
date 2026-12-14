@@ -218,3 +218,24 @@ def test_concrete_serialize_deserialize_round_trip():
     serialized  = original.serialize(embed = False)
     restored    = _SimpleNucleus.deserialize(serialized)
     assert original == restored
+
+
+#----------------------------------------------------------------------------
+#   Values that are all None
+#----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    'value',
+    [
+        [None],
+        [None, None],
+        (None, None),
+        dict(CLOSE = None),
+        {None: 1},
+        type(None),
+    ],
+)
+def test_all_none_values_round_trip(value):
+    serialized = Nucleus.serialize_any(value, False)
+    assert Nucleus.deserialize_any(serialized) == value

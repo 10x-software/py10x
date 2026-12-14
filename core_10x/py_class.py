@@ -5,6 +5,7 @@ import io
 import pickle
 import re
 import shlex
+import types
 from typing import TYPE_CHECKING
 
 from importlib_resources import files
@@ -63,7 +64,11 @@ class PyClass:
             return PyClass.dummy_unpickler().find_class(module_name, symbol_name)
 
         except Exception:
-            return None
+            if module_name != 'builtins':
+                return None
+
+            #-- a builtin class with no name in builtins (NoneType) is named in types
+            return getattr(types, symbol_name, None)
 
     @staticmethod
     def find(canonical_class_name: str, *parents):
