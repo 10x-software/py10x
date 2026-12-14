@@ -182,21 +182,21 @@ class QuotableOverride(Bundle):
         return cls.find_by_key(quotable.__class__, quotable.id_value(), reload)
 
     @classmethod
-    def save_many(cls, quotable: MktQuotable, end_date: date = None, replace = False, **kwargs) -> RC:
+    def save_many(cls, quotable_class: type[MktQuotable], id_values: dict, end_date: date = None, replace = False, **trait_values) -> RC:
         """
-        Saves an override of this class for the quote on each business day from its md_date to end_date.
+        Saves an override of this class for the quote of quotable_class with these ID values, on each business day from their md_date to end_date.
         A day whose quote already has an override, of whatever class, is skipped; with replace that override is replaced.
         """
-        quotable_class  = quotable.__class__
-        calendar        = quotable.mkt_conventions.calendar
-        start_date      = quotable.md_date
-        end_date        = end_date or start_date
-        rc              = RC(True)
+        #-- no quote is built for the calendar: one left in memory would be found as existing by a lookup
+        calendar    = quotable_class.mkt_conventions_of(id_values['mkt_name']).calendar
+        start_date  = id_values['md_date']
+        end_date    = end_date or start_date
+        rc          = RC(True)
         for dt in (date.fromordinal(n) for n in range(start_date.toordinal(), end_date.toordinal() + 1)):
             if not calendar.is_bizday(dt):
                 continue
 
-            quotable_id = cls.quotable_id_of(quotable_class, quotable.id_trait_values(md_date = dt))
+            quotable_id = cls.quotable_id_of(quotable_class, id_values | dict(md_date = dt))
             existing    = cls.find_by_key(quotable_class, quotable_id)
             if existing is not None:
                 if not replace:
@@ -208,7 +208,7 @@ class QuotableOverride(Bundle):
             rc <<= cls.new_or_update(
                 quotable_class  = quotable_class,
                 quotable_id     = quotable_id,
-                **kwargs
+                **trait_values
             ).save()
 
         return rc

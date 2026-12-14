@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import date
 
 import duckdb
 import pytest
@@ -672,22 +673,42 @@ def test_save_many_skips_a_quote_that_has_an_override_and_replaces_it_when_asked
     values   = swap_5y_values(pc, 'SOFR')
     tenors   = dict(prev_tenor = RDate('4Y'), next_tenor = RDate('6Y'))
     manual   = QuotableOverrideManual.of(IRSwapQuotable, values, quote = 0.0348)
-    quotable = IRSwapQuotable(**values)
+    swap_id  = QuotableOverride.quotable_id_of(IRSwapQuotable, values)
     manual.save().throw()
     try:
-        QuotableOverrideMissingTenor.save_many(quotable, **tenors).throw()
-        assert QuotableOverride.find(quotable).id() == manual.id()
+        QuotableOverrideMissingTenor.save_many(IRSwapQuotable, values, **tenors).throw()
+        assert QuotableOverride.find_by_key(IRSwapQuotable, swap_id).id() == manual.id()
 
-        QuotableOverrideMissingTenor.save_many(quotable, replace = True, **tenors).throw()
-        found = QuotableOverride.find(quotable)
+        QuotableOverrideMissingTenor.save_many(IRSwapQuotable, values, replace = True, **tenors).throw()
+        found = QuotableOverride.find_by_key(IRSwapQuotable, swap_id)
         assert isinstance(found, QuotableOverrideMissingTenor)
         assert (found.prev_tenor, found.next_tenor) == (RDate('4Y'), RDate('6Y'))
     finally:
-        found = QuotableOverride.find(quotable)
+        found = QuotableOverride.find_by_key(IRSwapQuotable, swap_id)
         if found is not None:
             found.delete().throw()
 
-        quotable.evict_from_cache()     #-- built only as the pattern for save_many: never stored
+
+def test_save_many_saves_an_override_for_each_business_day_and_leaves_no_quote_in_memory(md_db):
+    pc       = switch_to_test_source(PRICING_MODE.PRICING)
+    values   = swap_5y_values(pc, 'SOFR')
+    friday   = values['md_date']
+    assert friday.isoweekday() == 5
+    weekend  = [date.fromordinal(friday.toordinal() + n) for n in (1, 2)]
+    swap_ids = [QuotableOverride.quotable_id_of(IRSwapQuotable, values | dict(md_date = dt)) for dt in (friday, *weekend)]
+    try:
+        QuotableOverrideManual.save_many(IRSwapQuotable, values, end_date = weekend[-1], quote = 0.0348).throw()
+        found = [QuotableOverride.find_by_key(IRSwapQuotable, swap_id) for swap_id in swap_ids]
+        assert found[0].quote == 0.0348
+        assert found[1:] == [None, None]
+
+        #-- a quote left in memory would be found as existing and never ingested
+        assert IRSwapQuotable.existing_instance(_throw = False, **values) is None
+    finally:
+        for swap_id in swap_ids:
+            found = QuotableOverride.find_by_key(IRSwapQuotable, swap_id)
+            if found is not None:
+                found.delete().throw()
 
 
 def test_of_leaves_no_quote_in_memory(md_db):
