@@ -1,6 +1,6 @@
 import inspect
 from PyQt6.QtCore import QAbstractTableModel, QModelIndex, Qt, QVariant
-from PyQt6.QtWidgets import QAbstractItemView, QAbstractScrollArea, QTableView
+from PyQt6.QtWidgets import QAbstractItemView, QAbstractScrollArea, QHeaderView, QTableView
 
 from core_10x.traitable import Trait, Traitable
 
@@ -127,6 +127,7 @@ class TableView(QTableView):
         self.selection_callback     = None
 
         hv = HeaderView(view, parent = self)
+        hv.setStretchLastSection(True)
 
         self.setHorizontalHeader(hv)
         model = Model(hv.m_model, entities, self)
@@ -183,6 +184,12 @@ class TableView(QTableView):
         if self.model().extendData(data):
             self.resizeColumnsToContents()
             #self.resizeRowsToContents()
+
+    def fit_to_content(self):
+        hv = self.horizontalHeader()
+        hv.setStretchLastSection(False)
+        hv.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.model().rowsInserted.connect(self.resizeColumnsToContents)   #-- the mode itself ignores added rows
 
     def selection_changed_connect(self, bound_method):
         self.selection_callback = bound_method

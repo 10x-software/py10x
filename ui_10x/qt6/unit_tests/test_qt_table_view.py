@@ -85,6 +85,32 @@ def test_table_view_extend_data() -> None:
         assert [_cell(table, r) for r in range(2)] == ['P', 'Q']
 
 
+def _column_width(table) -> int:
+    h.app().processEvents()
+    return table.horizontalHeader().sectionSize(0)
+
+
+def test_table_view_fit_to_content() -> None:
+    """A column fills the table, unless fitted to its content; then it follows added rows and changed values."""
+    with CACHE_ONLY():
+        rows    = [StyledCell(letter = 'A')]
+        table   = h.show(TableView(rows))
+        table.resize(500, 200)
+        assert _column_width(table) == table.viewport().width()
+
+        table.fit_to_content()
+        as_built = _column_width(table)
+        table.extend_data([StyledCell(letter = 'W' * 10)])
+        row_added = _column_width(table)
+        assert row_added == table.sizeHintForColumn(0)
+
+        rows[0].letter = 'W' * 20
+        table.render_traitable(0, None)
+        value_changed = _column_width(table)
+        assert value_changed == table.sizeHintForColumn(0)
+        assert as_built < row_added < value_changed < table.viewport().width()
+
+
 def test_table_view_selection() -> None:
     with CACHE_ONLY():
         rows        = [StyledCell(letter = letter) for letter in 'XY']

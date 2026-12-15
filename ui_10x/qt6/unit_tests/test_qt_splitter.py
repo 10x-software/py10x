@@ -107,8 +107,13 @@ def test_replace_widget_keeps_the_split() -> None:
         assert all(abs(size - want) <= 1 for size, want in zip(widget.sizes(), dragged, strict = True)), (widget.sizes(), dragged)
 
 
-def test_stretch_factor_of_a_missing_pane_is_ignored() -> None:
-    widget = _splitter(1, labels = ('only',))
+def test_a_missing_pane_is_ignored() -> None:
+    widget  = _splitter(1, labels = ('only',))
+    pane    = widget.widget(0)
     for index in (1, -1):
         widget.set_stretch_factor(index, 2)
-    assert widget.widget(0).sizePolicy().horizontalStretch() == 1  #-- where set_stretch_factor puts it
+        widget.replace_widget(index, ux.Label('other'))
+        widget.remove_widget(index)
+    assert widget.count() == 1
+    assert widget.widget(0) is pane
+    assert pane.sizePolicy().horizontalStretch() == 1  #-- where set_stretch_factor puts it

@@ -124,7 +124,7 @@ class TableView(Widget, i.TableView):
     # Outer shell only; real UI is TraitableTableGrid (see build).
     s_component_class       = rio.Column
     s_unwrap_single_child   = True
-    s_default_kwargs        = {'grow_x': True, 'grow_y': True, 'align_x': 0, 'align_y': 0}
+    s_default_kwargs        = {'grow_x': True, 'grow_y': True, 'align_y': 0}
 
     def __init__(self, entities_or_class, view: TraitableView | None = None):
         assert entities_or_class, 'first arg must not be empty'
@@ -224,6 +224,9 @@ class TableView(Widget, i.TableView):
         if data:
             self.entities.extend(data)
             self.render_traitable(-1, None)
+
+    def fit_to_content(self):
+        self['align_x'] = 0
 
     def selection_changed_connect(self, bound_method):
         self._selection_callback = self._without_strong_method_self(bound_method)

@@ -123,6 +123,9 @@ class HeaderView(ux.HeaderView):
         self.m_model = HeaderModel(view.ui_hints, view.header)
         self.set_model(self.m_model)
 
+        # self.setStretchLastSection(False)
+        self.setSectionResizeMode(ux.HeaderView.ResizeMode.Stretch)
+
         self.painted_cells = set()
         ##self.section_resized_connect(self.on_section_resized)
 

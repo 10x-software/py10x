@@ -13,6 +13,7 @@ from core_10x.exec_control import CACHE_ONLY
 from core_10x.traitable import RT, T, Traitable, Ui
 from ui_10x.rio.component_builder import DynamicComponent
 from ui_10x.rio.testlib.browser_helpers import UI_SETTLE_S, wait_for_js_truthy, wait_for_js_value
+from ui_10x.rio.widgets.layout import VBoxLayout
 from ui_10x.rio.widgets.table import TableView
 
 import rio
@@ -105,6 +106,36 @@ async def test_table_view_browser_render_traitable() -> None:
             gc.collect()
 
 
+_GRID_WIDTHS = "[...document.querySelectorAll('.rio-grid')].map(e => Math.round(e.getBoundingClientRect().width))"
+
+
+async def test_table_view_fit_to_content() -> None:
+    """A table fills its pane, unless fitted to its content, before it is shown or after."""
+    with CACHE_ONLY():
+        tables  = [TableView([StyledCell(letter = letter)]) for letter in 'XX']
+        tables[1].fit_to_content()
+        box     = VBoxLayout()
+        for table in tables:
+            box.add_widget(table)
+        try:
+            async with rio.testing.BrowserClient(lambda _box = box: DynamicComponent(_box)) as client:
+                await asyncio.sleep(UI_SETTLE_S)
+                stretched, fitted = await client.execute_js(_GRID_WIDTHS)
+                assert stretched > 0.9 * await client.execute_js('window.innerWidth')
+                assert fitted < 0.2 * stretched
+
+                tables[0].fit_to_content()
+                await client.wait_for_refresh()
+                await wait_for_js_value(client, f'({_GRID_WIDTHS}).join()', f'{fitted},{fitted}')
+        finally:
+            for table in tables:
+                table.entities.clear()
+                table.component     = None
+                table.subcomponent  = None
+            del table, tables, box
+            gc.collect()
+
+
 _SELECTED = """[...document.querySelectorAll('.rio-rectangle')]
     .filter(e => getComputedStyle(e).backgroundColor === 'rgb(173, 216, 230)').map(e => e.innerText.trim()).join()"""  # lightblue
 
@@ -133,18 +164,19 @@ async def test_table_view_selection() -> None:
 
 
 async def test_selection_changed_connect_after_build() -> None:
-    """The grid is already up: connect must install the click handler, and a later refresh must leave it there."""
+    """The grid is already up: connect must install the click handler, and a rebuild must leave it there."""
     with CACHE_ONLY():
         row     = StyledCell(letter = 'X')
         table   = TableView([row])
         try:
-            async with rio.testing.DummyClient(lambda: DynamicComponent(table)):
+            async with rio.testing.DummyClient(lambda: DynamicComponent(table)) as client:
                 grid = table.subcomponent
                 assert grid.on_row_press is None
                 table.selection_changed_connect(lambda _entity: None)
                 assert grid.on_row_press is not None
-                table.render_traitable(-1, None)
-                assert grid.on_row_press is not None
+                table.force_update()
+                await client.wait_for_refresh()
+                assert table.subcomponent.on_row_press is not None
         finally:
             table.entities.clear()
             table.component     = None

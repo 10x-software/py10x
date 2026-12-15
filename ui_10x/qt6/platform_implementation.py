@@ -84,8 +84,12 @@ FormLayout.__getattr__          = missing_attr
 Label                           = QLabel
 Label.__getattr__               = missing_attr
 
+def _remove_pane(self, widget_index: int):
+    if (pane := self.widget(widget_index)) is not None:    #-- None: no such pane
+        pane.setParent(None)
+
 Splitter                        = QSplitter
-Splitter.remove_widget          = lambda self, widget_index:    self.widget(widget_index).setParent(None)
+Splitter.remove_widget          = _remove_pane
 
 TabWidget                       = QTabWidget
 TabWidget.add_tab               = lambda self, widget, label:   self.addTab(widget, label.replace('&', '&&'))   #-- a single & makes a shortcut
