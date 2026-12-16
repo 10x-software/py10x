@@ -160,13 +160,22 @@ class FinInstrument(Traitable):
     def max_date(self) -> date:
         raise NotImplementedError    # pragma: no cover
 
-    def next_lifecycle_date(self, after: date) -> date:
+    def next_lifecycle_date(self, from_date: date) -> date:
         """
-        The next date (strictly after `after`) at which this instrument's lifecycle might fire --
+        The first date on or after `from_date` at which this instrument's lifecycle might fire --
         a coupon, a maturity, an option expiry, a barrier observation. `XNone` if there is none.
+        An instrument observed daily (a barrier) returns `from_date` itself, but `XNone` from `date.min`: it
+        has no first date (see first_lifecycle_date()).
         A plain instrument has no lifecycle.
         """
         return XNone
+
+    def first_lifecycle_date(self) -> date:
+        """
+        This instrument's first lifecycle date; `XNone` if it has no lifecycle, or is observed daily (a barrier).
+        Not to be overridden: it's next_lifecycle_date() from the earliest date.
+        """
+        return self.next_lifecycle_date(date.min)
 
     def lifecycle_transform(self) -> FinBasket:
         """

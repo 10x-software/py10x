@@ -50,9 +50,9 @@ class FXForward(FinInstrument):
     def max_date(self) -> date:
         return self.end_date
 
-    def next_lifecycle_date(self, after: date) -> date:
+    def next_lifecycle_date(self, from_date: date) -> date:
         ed = self.end_date
-        return ed if after < ed else XNone
+        return ed if from_date <= ed else XNone
 
     def lifecycle_transform(self) -> FinBasket:
         if PricingContext.current().pricing_date < self.end_date:     ## pd: fires in memory too, when pd passes end_date (pd == md_date in the real lifecycle)

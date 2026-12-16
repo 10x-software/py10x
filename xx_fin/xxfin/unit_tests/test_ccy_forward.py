@@ -1,7 +1,9 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
+from core_10x.xnone import XNone
 from xxfin.ccy_forward import Ccy, CcyForward, PricingContext
+from xxfin.fx_forward import FXForward
 from xxfin.ir_zero_rate_curve import ZeroRateCurve
 
 
@@ -82,3 +84,11 @@ class TestCcyForward:
         for d, ufwd, gfwd in zip(self.days, self.usd_fwds, self.gbp_fwds, strict = True):
             assert ufwd.max_date() == d
             assert gfwd.max_date() == d
+
+    def test_next_lifecycle_date(self):
+        for d, fwd in zip(self.days, self.usd_fwds, strict = True):
+            fx_fwd = FXForward(base_ccy = Ccy('GBP'), quote_ccy = Ccy('USD'), end_date = d, forward_rate = 1.33)
+            for inst in (fwd, fx_fwd):
+                assert inst.first_lifecycle_date() == d
+                assert inst.next_lifecycle_date(d) == d                          ## on or after
+                assert inst.next_lifecycle_date(d + timedelta(days = 1)) is XNone
