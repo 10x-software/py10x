@@ -63,7 +63,7 @@ class EventProcessor(Traitable):
 
     def advance(self, watermarks: dict):
         self.last_watermarks = self.last_watermarks | watermarks
-        self.save()
+        self.save().throw()
 
     def needs_processing(self, event: Event) -> bool:
         return True

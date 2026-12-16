@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from core_10x.traitable import T
+from py10x_kernel import BTraitableProcessor
 
 from xxcommon.event import Event
 from xxcommon.event_processor import EventProcessor
@@ -77,3 +78,18 @@ def test_string_annotated_process_method_resolves(event_store):
     proc = PongCounter()
     assert proc.process_pending_events() == 2
     assert proc.total == 9
+
+
+def test_refused_save_raises(event_store):
+    # the same processor runs in two places: the one whose copy is out of date can't store its watermarks
+    proc    = PingCounter()
+    Ping(n = 1).save().throw()
+    proc.process_pending_events()
+    proc_id = proc.id()
+
+    Ping(n = 2).save().throw()
+    with BTraitableProcessor.create_root():  # an empty cache, as in another process
+        assert PingCounter.existing_instance_by_id(proc_id).process_pending_events() == 1
+
+    with pytest.raises(RuntimeError):
+        proc.process_pending_events()
