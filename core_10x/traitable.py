@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import functools
 import itertools
+import json
 import operator
 import re
 import sys
@@ -1536,6 +1537,9 @@ class traitable_trait(concrete_traits.nucleus_trait, data_type = Traitable, base
             class_prefix = ''
         if not (id_val := val.get(Nucleus.ID_TAG())):
             raise RuntimeError(f'No id in record: {val}')
+        if isinstance(id_val, list):    #-- ID trait values of a non-storable object: marked by a double separator, with or without a class
+            class_prefix    = f'{class_prefix or cls._REF_CLS_SEP}{cls._REF_CLS_SEP}'
+            id_val          = json.dumps(id_val, separators = (',', ':'), default = datetime.isoformat)
         id_enc      = ''.join(f'%{ord(c):02X}' if c in cls._REF_ID_ESCAPE else c for c in id_val)
         coll_suffix = f'{cls._REF_COLL_SEP}{coll}' if (coll := val.get(Nucleus.COLLECTION_TAG())) else ''
         return f'{class_prefix}{id_enc}{coll_suffix}'
@@ -1548,9 +1552,14 @@ class traitable_trait(concrete_traits.nucleus_trait, data_type = Traitable, base
             s, coll = s.split(coll_sep, 1)
         if cls_sep in s:
             class_id, id_enc    = s.rsplit(cls_sep, 1)
-            obj                 = {Nucleus.ID_TAG(): unquote(id_enc, errors = 'strict')}
+            id_val              = unquote(id_enc, errors = 'strict')
+            if class_id.endswith(cls_sep):
+                class_id, id_val = class_id[:-1], json.loads(id_val)
+            obj                 = {Nucleus.ID_TAG(): id_val}
             if coll is not None:
                 obj[Nucleus.COLLECTION_TAG()] = coll
+            if not class_id:
+                return obj
             return {
                 Nucleus.TYPE_TAG(): Nucleus.NX_RECORD_TAG(),
                 Nucleus.CLASS_TAG(): class_id,

@@ -1,5 +1,5 @@
 import time
-from datetime import datetime, timezone, UTC
+from datetime import date, datetime, timezone, UTC
 from typing import Any
 
 import numpy
@@ -12,7 +12,9 @@ from core_10x.concrete_traits import datetime_trait
 from core_10x.package_refactoring import PackageRefactoring
 from core_10x.rc import RC_TRUE
 from core_10x.testlib.fixtures import stamp_user_as
-from core_10x.trait_definition import T
+from core_10x.trait_definition import RT, T
+from core_10x.trait_filter import f
+from core_10x.traitable import Traitable
 from core_10x.ts_store import TsDuplicateKeyError
 
 
@@ -21,6 +23,23 @@ class EnhancedPerson(BasePerson):
 
     def numpy_weight_lbs_get(self):
         return numpy.float64(self.weight_lbs)
+
+
+class RuntimeBase(Traitable):
+    pass
+
+
+class RuntimeRef(RuntimeBase):
+    code: str   = RT(T.ID)
+    end: date   = RT(T.ID)
+    rate: float = RT(T.ID)
+
+
+class RuntimeRefHolder(Traitable, custom_collection = True, keep_history = False):
+    name: str           = T(T.ID)
+    exact: RuntimeRef   = T()
+    base: RuntimeBase   = T()
+    column: RuntimeBase = T(T.NOT_EMBEDDABLE)
 
 
 test_classes = {
@@ -330,6 +349,30 @@ class TestTSStore:
         assert loaded['name'] == 'Updated'
         assert loaded['_at'] > at
         assert loaded['_at'] == result['_at']
+
+    def test_runtime_reference(self, ts_instance):
+        """A reference to a non-storable traitable is saved, loaded in a fresh cache, and found by a query."""
+        coll_name   = uuid7().hex
+        codes       = ('USD', 'a~b^c%d|"e"')
+        make        = lambda code: RuntimeRef(code = code, end = date(2027, 1, 14), rate = 1.25)
+        with ts_instance:
+            try:
+                with BTraitableProcessor.create_root():
+                    for code in codes:
+                        ref = make(code)
+                        RuntimeRefHolder(name = code, exact = ref, base = ref, column = ref, _collection_name = coll_name, _replace = True).save().throw()
+
+                for code in codes:
+                    with BTraitableProcessor.create_root():
+                        holder = RuntimeRefHolder.existing_instance(name = code, _collection_name = coll_name)
+                        for trait_name in ('exact', 'base', 'column'):
+                            ref = holder.get_value(trait_name)
+                            assert type(ref) is RuntimeRef
+                            assert (ref.code, ref.end, ref.rate) == (code, date(2027, 1, 14), 1.25)
+                            found = RuntimeRefHolder.load_many(f(**{trait_name: make(code)}), _coll_name = coll_name)
+                            assert [h.name for h in found] == [code]
+            finally:
+                ts_instance.delete_collection(coll_name)
 
     def test_ts_class_association_ts_uri_resolution(self, ts_instance):
         """Test that TsClassAssociation.ts_uri correctly resolves store URIs for classes and their subclasses."""
