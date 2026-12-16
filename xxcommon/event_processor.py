@@ -3,7 +3,7 @@ import time
 from datetime import timedelta
 
 from core_10x.py_class import PyClass
-from core_10x.trait_filter import BETWEEN, LT, f
+from core_10x.trait_filter import BETWEEN, LE, f
 from core_10x.traitable import T, Traitable
 
 from xxcommon.event import Event
@@ -56,7 +56,7 @@ class EventProcessor(Traitable):
 
             event_class_name    = PyClass.name(event_class)
             last                = last_watermarks.get(event_class_name)
-            query               = f(_at = BETWEEN(last, watermark, bounds = (False, False))) if last else f(_at = LT(watermark))
+            query               = f(_at = BETWEEN(last, watermark, bounds = (False, True))) if last else f(_at = LE(watermark))
             events.extend(event_class.load_many(query = query))
             watermarks_per_class[event_class_name] = watermark
         events.sort(key = lambda e: e._at)

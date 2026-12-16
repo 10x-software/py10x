@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 import pytest
+from core_10x.py_class import PyClass
 from core_10x.traitable import T
 from py10x_kernel import BTraitableProcessor
 
@@ -68,6 +69,21 @@ def test_process_pending_events_loads_and_dispatches(event_store):
     assert proc.total == 3
 
     assert proc.process_pending_events() == 0
+    assert proc.total == 3
+
+
+def test_event_at_watermark_is_processed_once(event_store, mocker):
+    # saved exactly at a pass's watermark, with and without an earlier pass
+    from infra_10x.duckdb_store import DuckDbStore
+
+    proc = PingCounter()
+    for n in (1, 2):
+        Ping(n = n).save().throw()
+        [event] = Ping.load_many(_order = {'_at': -1}, _at_most = 1)
+        mocker.patch.object(DuckDbStore, 'server_time', return_value = event._at + timedelta(milliseconds = 1))
+        assert proc.process_pending_events() == 1
+        assert proc.last_watermarks == {PyClass.name(Ping): event._at}
+        assert proc.process_pending_events() == 0
     assert proc.total == 3
 
 

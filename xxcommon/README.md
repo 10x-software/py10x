@@ -312,7 +312,7 @@ Key points:
   dropping events.
 - **One watermark per input class, one query per store**: `pending_events()` computes a watermark
   per store server (so multiple input classes sharing a store share one query), loads events
-  strictly after each class's last-processed watermark, and returns them sorted by `_at`.
+  strictly after each class's last-processed watermark, up to and including the new one, and returns them sorted by `_at`.
 - **`process_pending_events()`** loads pending events, dispatches each to its handler (skipping
   any for which `needs_processing()` returns `False` — override to filter), advances and persists
   the watermark via `save()`, and returns the number of events processed.
