@@ -1,4 +1,5 @@
 import inspect
+import time
 from datetime import timedelta
 
 from core_10x.py_class import PyClass
@@ -77,3 +78,10 @@ class EventProcessor(Traitable):
 
         self.advance(watermarks)
         return len(events)
+
+    def run(self, poll_seconds: float = 1.):
+        """Process events as they come, until something raises. An event that can't be processed is not skipped,
+        and after a failed save this object may be out of date: start again with the processor loaded from the store."""
+        while True:
+            if not self.process_pending_events():
+                time.sleep(poll_seconds)

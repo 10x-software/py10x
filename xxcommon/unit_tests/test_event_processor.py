@@ -93,3 +93,22 @@ def test_refused_save_raises(event_store):
 
     with pytest.raises(RuntimeError):
         proc.process_pending_events()
+
+
+def test_run_until_something_raises(event_store, mocker):
+    # sleeps only when nothing is pending, and picks up what was saved meanwhile
+    Ping(n = 1).save().throw()
+    sleeps = []
+
+    def sleep(seconds):
+        sleeps.append(seconds)
+        if len(sleeps) == 2:
+            raise KeyboardInterrupt
+        Ping(n = 2).save().throw()
+
+    mocker.patch('xxcommon.event_processor.time.sleep', sleep)
+    proc = PingCounter()
+    with pytest.raises(KeyboardInterrupt):
+        proc.run(poll_seconds = 5)
+    assert proc.total == 3
+    assert sleeps == [5, 5]

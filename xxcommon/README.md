@@ -316,6 +316,9 @@ Key points:
 - **`process_pending_events()`** loads pending events, dispatches each to its handler (skipping
   any for which `needs_processing()` returns `False` — override to filter), advances and persists
   the watermark via `save()`, and returns the number of events processed.
+- **`run(poll_seconds = 1.)`** calls `process_pending_events()` over and over, sleeping when nothing is pending. It
+  ends when something raises: an event that can't be processed is not skipped. Start it again with the processor
+  loaded from the store.
 - **`advance(watermarks)`** merges new watermarks into `last_watermarks` and saves directly — use
   it if you need custom control over when progress is committed.
 
