@@ -30,6 +30,7 @@ class DuckDbStore(IbisStore, resource_name = 'DUCK_DB'):
 
     s_with_auth                         = False
     s_supports_add_column_if_not_exists = True
+    s_stale_schema_errors               = (duckdb.CatalogException, duckdb.BinderException)
 
     def __init__(self, hostname = None, dbname = None, username = None, password = None, **kwargs):
         super().__init__(hostname = hostname, dbname = dbname, username = username, password = password, **kwargs)

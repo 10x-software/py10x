@@ -12,11 +12,13 @@ from contextlib import nullcontext
 from datetime import datetime  # used as runtime trait data_type
 
 import ibis
+import psycopg
 import pytest
 import uuid6
 from core_10x.testlib import test_databases
 from core_10x.testlib.strict import need
 from core_10x.trait_definition import RT, T
+from core_10x.trait_filter import f
 from core_10x.traitable import Traitable, VaultResourceAccessor
 from core_10x.ts_store import TsStore
 from core_10x.ts_store_type import TS_STORE_TYPE
@@ -24,7 +26,7 @@ from dev_10x.postgres_local import PASSWORD_AUTH_PASSWORD, PASSWORD_AUTH_PORT
 from infra_10x.ibis_store import _DATA, _ID, _REV
 from infra_10x.postgres_store import _PG_AUTH_OK, PostgresStore
 from infra_10x.unit_tests.conftest import TEST_TS_STORE
-from psycopg.errors import InsufficientPrivilege
+from psycopg.errors import DivisionByZero, InsufficientPrivilege
 
 
 def test_postgresql_parse_uri_and_registry():
@@ -246,6 +248,83 @@ def test_fresh_connection_sees_existing_collections(postgres_store):
     finally:
         store.delete_collection(short_name)
         store.delete_collection(long_name)
+
+
+@pytest.fixture
+def pad_collection(postgres_store):
+    class Pad(Traitable, custom_collection = True, keep_history = False):
+        pad: int = T()
+
+    coll_name   = f'pg_pad_{uuid6.uuid7().hex}'
+    coll        = postgres_store.collection(coll_name, Pad.s_dir)
+    coll.save_new({'_id': 'a', 'pad': 1})
+    yield coll
+    postgres_store.delete_collection(coll_name)
+
+
+def test_read_is_one_round_trip(pad_collection, monkeypatch):
+    """On a remote server the round trips are most of a read's time; ibis's own execution makes 6."""
+    pad_collection.count()  #-- the schema is cached from here on
+    waits   = []
+    wait    = psycopg.Connection.wait
+    monkeypatch.setattr(psycopg.Connection, 'wait', lambda self, *args, **kwargs: waits.append(1) or wait(self, *args, **kwargs))
+    for read in (lambda: list(pad_collection.find(f(pad = 1))), lambda: pad_collection.load('a'), pad_collection.count, lambda: pad_collection.id_exists('a')):
+        waits.clear()
+        assert read()
+        assert len(waits) == 1
+
+
+def test_failed_read_leaves_transaction_usable(postgres_store, pad_collection):
+    """A failed statement aborts a Postgres transaction, unless a savepoint contains it."""
+    with postgres_store.transaction():
+        pad_collection.save_new({'_id': 'b', 'pad': 2})
+        with pytest.raises(DivisionByZero):
+            pad_collection._read(lambda _: postgres_store._execute('SELECT 1 / 0'))
+        pad_collection.save_new({'_id': 'c', 'pad': 3})
+    assert sorted(r['_id'] for r in pad_collection.find()) == ['a', 'b', 'c']
+
+
+def test_table_dropped_by_other_connection_during_transaction(postgres_store, pad_collection):
+    class Other(Traitable, custom_collection = True, keep_history = False):
+        pad: int = T()
+
+    dropped = postgres_store.collection(f'pg_dropped_{uuid6.uuid7().hex}', Other.s_dir)
+    dropped.save_new({'_id': 'x', 'pad': 1})
+    assert dropped.count() == 1
+    other = _short_lived_postgres(test_databases.test_uri(TEST_TS_STORE.POSTGRESQL.name))
+    try:
+        with postgres_store.transaction():
+            pad_collection.save_new({'_id': 'b', 'pad': 2})
+            other._execute(f'DROP TABLE {dropped._qname()}')
+            assert list(dropped.find()) == []
+            pad_collection.save_new({'_id': 'c', 'pad': 3})
+        assert pad_collection.count() == 3
+    finally:
+        other._con.close()
+        postgres_store.delete_collection(dropped.collection_name())
+
+
+_REPEATED_STATEMENTS = {
+    'load': lambda coll, i: coll.load('a')['_id'] == 'a',
+    'find': lambda coll, i: [r['_id'] for r in coll.find(f(_id = 'a'))] == ['a'],
+    'save': lambda coll, i: coll.save({'_id': 'a', '_rev': i + 1, 'pad': 100 + i})['_rev'] == i + 2,
+    'save_new': lambda coll, i: coll.save_new({'_id': f'new{i}', 'pad': i})['_rev'] == 1,
+}
+
+
+@pytest.mark.parametrize('run', _REPEATED_STATEMENTS.values(), ids = _REPEATED_STATEMENTS)
+def test_column_type_changed_by_other_connection(pad_collection, run):
+    """A prepared statement would fail from then on: its plan is tied to the old result type."""
+    repeats = 8  #-- past psycopg's default prepare_threshold of 5
+    for i in range(repeats):
+        assert run(pad_collection, i)
+    other = _short_lived_postgres(test_databases.test_uri(TEST_TS_STORE.POSTGRESQL.name))
+    try:
+        other._execute(f'ALTER TABLE {pad_collection._qname()} ALTER COLUMN pad TYPE INTEGER')
+    finally:
+        other._con.close()
+    for i in range(repeats, repeats + 2):
+        assert run(pad_collection, i)
 
 
 def _pg_has_index(store: PostgresStore, collection_name: str, logical_name: str) -> bool:

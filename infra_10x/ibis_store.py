@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from base64 import b64encode
+from contextlib import nullcontext
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
@@ -22,7 +23,8 @@ from ibis.common.exceptions import TableNotFound
 from typing import Self
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Callable, Iterable, Sequence
+    from contextlib import AbstractContextManager
 
     from core_10x.trait_filter import f as FilterExpr  # noqa: N812
 
@@ -328,6 +330,7 @@ class IbisCollection(TsCollection):
     def _ibis_table_or_none(self):
         """Ibis table, or None if missing (and drop a stale column cache after rollback)."""
         if not self._collection_columns():
+            self._store._forget_collection_columns(self._name)  #-- look again next time: another process may create it
             return None
         try:
             return self._store._ibis_table(self._name)
@@ -336,37 +339,54 @@ class IbisCollection(TsCollection):
             self._store._forget_collection_columns(self._name)
             return None
 
+    def _read(self, read: Callable) -> tuple[list[str], list[tuple]]:
+        """Column names and rows from ``read(ibis table)``; none if there is no table.
+
+        Another process may have dropped or recreated the table since its schema was cached: forget it and try once more.
+        """
+        for last_try in (False, True):
+            if (t := self._ibis_table_or_none()) is None:
+                break
+            try:
+                with self._store._read_context():
+                    return read(t)
+            except self._store.s_stale_schema_errors:
+                if last_try:
+                    raise
+                self._store._forget_collection_columns(self._name)
+        return [], []
+
+    def _filtered(self, t, query: FilterExpr | None):
+        pred = None if query is None else query.ibis(ibis_collection = self)
+        return t if pred is None else t.filter(pred)
+
+    def load(self, id_value: str) -> dict | None:
+        def by_id(_):  #-- always the same SQL, which takes ibis far longer to build than the server to run
+            cols        = list(self._collection_columns())
+            col_list    = ', '.join(f'"{c}"' for c in cols)
+            return cols, self._execute(f'SELECT {col_list} FROM {self._qname()} WHERE {_ID} = ?', [id_value])
+
+        cols, rows = self._read(by_id)
+        return self._decode_row(cols, rows[0]) if rows else None
+
     def id_exists(self, id_value: str) -> bool:
-        if (t := self._ibis_table_or_none()) is None:
-            return False
-        return t.filter(t._id == id_value).count().to_polars() > 0
+        _, rows = self._read(lambda t: self._store._fetch(t.filter(t._id == id_value).count()))
+        return bool(rows) and rows[0][0] > 0
 
     def find(self, query: FilterExpr = None, _at_most: int = 0, _order: dict = None) -> Iterable:
-        if (t := self._ibis_table_or_none()) is None:
-            return
-        if query is not None:
-            pred = query.ibis(ibis_collection = self)
-            if pred is not None:
-                t = t.filter(pred)
-        if _order:
-            t = t.order_by([col.asc() if d >= 0 else col.desc() for f, d in _order.items() for col in self._ibis_order_cols(f)])
-        if _at_most > 0:
-            t = t.limit(_at_most)
-        df = t.to_polars()
-        if df.is_empty():
-            return
-        cols = df.columns
-        for row in df.iter_rows():
+        def read(t):
+            t = self._filtered(t, query)
+            if _order:
+                t = t.order_by([col.asc() if d >= 0 else col.desc() for f, d in _order.items() for col in self._ibis_order_cols(f)])
+            return self._store._fetch(t.limit(_at_most) if _at_most > 0 else t)
+
+        cols, rows = self._read(read)
+        for row in rows:
             yield self._decode_row(cols, row)
 
     def count(self, query: FilterExpr = None) -> int:
-        if (t := self._ibis_table_or_none()) is None:
-            return 0
-        if query is not None:
-            pred = query.ibis(ibis_collection = self)
-            if pred is not None:
-                t = t.filter(pred)
-        return t.count().to_polars()
+        _, rows = self._read(lambda t: self._store._fetch(self._filtered(t, query).count()))
+        return rows[0][0] if rows else 0
 
     def max(self, trait_name: str, filter: FilterExpr = None) -> dict | None:
         for doc in self.find(filter, _at_most = 1, _order = {trait_name: -1}):
@@ -417,6 +437,9 @@ class IbisStore(TsStore):
     # Postgres overrides with ``binary=True`` so ibis emits JSONB, whose equality is semantic.
     s_json_type                                 = ibis_dtypes.JSON()
 
+    # Driver errors of a read whose table or column is gone (see :meth:`IbisCollection._read`).
+    s_stale_schema_errors: tuple                = ()
+
     # Max UTF-8 bytes for physical table/index identifiers (``None`` = unlimited).
     # Postgres sets 63 (NAMEDATALEN - 1); DuckDB leaves unlimited.
     s_max_ident_bytes: int | None               = None
@@ -464,6 +487,19 @@ class IbisStore(TsStore):
 
     @abc.abstractmethod
     def _execute(self, sql: str, params: list = ()) -> list[tuple]: ...
+
+    def _read_context(self) -> AbstractContextManager:
+        return nullcontext()
+
+    def _fetch(self, expr) -> tuple[list[str], list[tuple]]:
+        """Column names and rows of an ibis expression: ibis builds the SQL, the driver runs it.
+
+        ``to_polars()`` on Postgres costs a transaction and a server-side cursor per read (6 round trips, not 1). Not
+        :meth:`_execute`: the values are literals in the SQL, so there are no ``?`` binds to rewrite. Not ``_con.cursor()``:
+        in DuckDB that is another connection, blind to the current transaction.
+        """
+        cur = self._con.execute(self._ibis_con.compile(expr))
+        return [col[0] for col in cur.description], cur.fetchall()
 
     def _fit_ident(self, raw: str, *, prefix: str, tail_from: str | None = None) -> str:
         """Return ``raw`` if within :attr:`s_max_ident_bytes`, else a stable hashed identifier.

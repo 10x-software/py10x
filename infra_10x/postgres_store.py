@@ -5,6 +5,7 @@ import json
 import socket
 import ssl
 import struct
+from contextlib import nullcontext
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs
 
@@ -16,7 +17,7 @@ from core_10x.rc import RC, RC_TRUE
 from core_10x.resource import Resource
 from core_10x.ts_store import TsDuplicateKeyError, TsStore
 from psycopg import sql
-from psycopg.errors import DuplicateObject, InsufficientPrivilege, UniqueViolation
+from psycopg.errors import DuplicateObject, InsufficientPrivilege, UndefinedColumn, UndefinedTable, UniqueViolation
 
 from infra_10x.ibis_store import (
     _DATA,
@@ -34,6 +35,7 @@ _PG_AUTH_OK = 0
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from contextlib import AbstractContextManager
     from datetime import datetime
 
 
@@ -49,6 +51,7 @@ class PostgresStore(IbisStore, resource_name = 'POSTGRES_DB'):
 
     s_with_auth                         = False
     s_supports_add_column_if_not_exists = True
+    s_stale_schema_errors               = (UndefinedTable, UndefinedColumn)
     # NAMEDATALEN is 64 → 63 usable bytes; long class-id / #history names must not collide.
     s_max_ident_bytes                   = 63
     # Postgres has no bare DOUBLE type (DuckDB/ANSI alias); use DOUBLE PRECISION.
@@ -101,6 +104,8 @@ class PostgresStore(IbisStore, resource_name = 'POSTGRES_DB'):
     def _ibis_connect(self):
         # Resource identity → ibis names (host/user/database); TS_USER uses SQL current_user.
         # autocommit=True so explicit BEGIN/COMMIT match DuckDB / IbisStore.Transaction.
+        # prepare_threshold=None: psycopg prepares a repeated statement, which then fails on every run ("cached plan must
+        # not change result type") once another process changes a column's type. Preparing saves under 0.05 ms per call.
         connect_kw  = {
             'host': self.hostname,
             'port': self.port,
@@ -108,6 +113,7 @@ class PostgresStore(IbisStore, resource_name = 'POSTGRES_DB'):
             'user': self.username,
             'password': self.password,
             'autocommit': True,
+            'prepare_threshold': None,
         }
         mode        = self.sslmode or ('require' if self.ssl else None)
         if mode:
@@ -165,6 +171,10 @@ class PostgresStore(IbisStore, resource_name = 'POSTGRES_DB'):
             if cur.description is None:
                 return []
             return cur.fetchall()
+
+    def _read_context(self) -> AbstractContextManager:
+        # Any failed statement aborts a Postgres transaction; a savepoint confines that to the read.
+        return self._con.transaction() if self.current_transaction() else nullcontext()
 
     def _create_table_if_not_exists(self, collection_name: str) -> None:
         # JSONB (not TEXT): enables expression indexes on blob keys; empty blob is '{}'::jsonb.

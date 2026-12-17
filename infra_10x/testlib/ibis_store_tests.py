@@ -516,3 +516,131 @@ def test_datetime_filter_on_json_blob_casts_to_timestamp(ibis_store, monkeypatch
     rows = list(coll.find(f(_at = LT(datetime(2099, 1, 1)))))
     assert len(rows) == 1
     store.delete_collection(coll_name)
+
+
+_READS = {
+    'find': (lambda coll: list(coll.find()), []),
+    'find_filtered': (lambda coll: list(coll.find(f(pad = 1))), []),
+    'count': (lambda coll: coll.count(), 0),
+    'load': (lambda coll: coll.load('x'), None),
+    'id_exists': (lambda coll: coll.id_exists('x'), False),
+}
+
+
+def _drop_elsewhere(coll: IbisCollection) -> None:
+    """As another process would: the store's cached schema is not told."""
+    coll._execute(f'DROP TABLE {coll._qname()}')
+
+
+def _create_elsewhere(coll: IbisCollection) -> None:
+    """As another process would, with ``pad`` not yet a column."""
+    coll._store._create_table_if_not_exists(coll.collection_name())
+    coll._execute(f"INSERT INTO {coll._qname()} VALUES ('new', 1, '{{\"pad\": 5}}')")
+
+
+@pytest.mark.parametrize('read, missing', _READS.values(), ids = _READS)
+def test_read_of_table_dropped_elsewhere(collection, read, missing):
+    collection.save_new({'_id': 'x', 'pad': 1})
+    assert read(collection) != missing
+    _drop_elsewhere(collection)
+    assert read(collection) == missing
+    assert read(collection) == missing
+
+
+@pytest.mark.parametrize('read_while_missing', [True, False], ids = ['read_while_missing', 'no_read_between'])
+@pytest.mark.parametrize('dropped', [True, False], ids = ['recreated', 'created'])
+def test_table_created_elsewhere_is_seen(collection, dropped, read_while_missing):
+    """Neither the old columns nor the absence of the table may stick."""
+    if dropped:
+        collection.save_new({'_id': 'x', 'pad': 1})
+        assert collection.count() == 1
+        _drop_elsewhere(collection)
+    if read_while_missing:
+        assert collection.count() == 0
+    _create_elsewhere(collection)
+    assert [r['_id'] for r in collection.find(f(pad = 5))] == ['new']
+    assert collection.load('new')['pad'] == 5
+
+
+def test_object_saved_after_table_dropped_elsewhere(ibis_store):
+    class Doc(Traitable, custom_collection = True, keep_history = False):
+        name: str   = T(T.ID)
+        pad: int    = T()
+
+    coll_name = f'dropped_{uuid6.uuid7().hex}'
+    with ibis_store:
+        try:
+            for name in ('before', 'after'):
+                doc = Doc(name = name, _collection_name = coll_name)
+                doc.set_values(pad = 1)
+                doc.save().throw()
+                coll = Doc.collection(coll_name)
+                assert [r['_id'] for r in coll.find()] == [name]
+                _drop_elsewhere(coll)
+        finally:
+            ibis_store.delete_collection(coll_name)
+
+
+def test_load_by_id_matches_find(ibis_store):
+    """``load`` writes its own SQL; what it returns must not differ from ``find``'s."""
+
+    class Doc(Traitable, custom_collection = True, keep_history = False):
+        s: str          = T()
+        i: int          = T()
+        x: float        = T()
+        b: bool         = T()
+        d: date         = T()
+        dt: datetime    = T()
+        raw: bytes      = T()
+        obj: dict       = T()
+
+    coll_name   = f'by_id_{uuid6.uuid7().hex}'
+    coll        = ibis_store.collection(coll_name, Doc.s_dir)
+    ids         = ["it's 50% a?b \\ é", 'nulls']
+    assert coll.load(ids[0]) is None, 'no table yet'
+    try:
+        coll.save_new(
+            {
+                '_id': ids[0], 's': 'a', 'i': 2**53 + 1, 'x': 0.1, 'b': True, 'd': date(2020, 2, 29),
+                'dt': datetime(2020, 1, 2, 3, 4, 5, 678901), 'raw': b'\x00\xff', 'obj': {'a': [1, None]},
+            }
+        )
+        coll.save_new({'_id': ids[1], 's': None, 'obj': None})
+        for id_value in ids:
+            doc = coll.load(id_value)
+            assert doc['_id'] == id_value
+            assert [doc] == list(coll.find(f(_id = id_value)))
+        assert coll.load('no such id') is None
+    finally:
+        ibis_store.delete_collection(coll_name)
+
+
+@pytest.mark.parametrize('supports_add_column', [True, False], ids = ['column', 'blob'])
+def test_bind_characters_in_filter_value(ibis_store, supports_add_column, monkeypatch):
+    """``find`` runs SQL with the values in it: ``%`` and ``?`` there are text, not binds."""
+
+    class Doc(Traitable, custom_collection = True, keep_history = False):
+        s: str = T()
+
+    monkeypatch.setattr(type(ibis_store), 's_supports_add_column_if_not_exists', supports_add_column)
+    coll_name   = f'binds_{uuid6.uuid7().hex}'
+    coll        = ibis_store.collection(coll_name, Doc.s_dir)
+    value       = "50% of a?b 'q' %s %(x)s"
+    try:
+        coll.save_new({'_id': '1', 's': value})
+        coll.save_new({'_id': '2', 's': 'other'})
+        assert [r['s'] for r in coll.find(f(s = value))] == [value]
+        assert coll.count(f(s = value)) == 1
+    finally:
+        ibis_store.delete_collection(coll_name)
+
+
+def test_reads_in_transaction_see_its_writes(collection):
+    collection.save_new({'_id': 'old', 'pad': 1})
+    with collection._store.transaction():
+        collection.save_new({'_id': 'x', 'pad': 2})
+        assert [r['_id'] for r in collection.find(f(pad = 2))] == ['x']
+        assert collection.count() == 2
+        assert collection.load('x')['pad'] == 2
+        assert collection.id_exists('x')
+    assert collection.count() == 2
