@@ -122,7 +122,8 @@ def test_run_until_something_raises(event_store, mocker):
             raise KeyboardInterrupt
         Ping(n = 2).save().throw()
 
-    mocker.patch('xxcommon.event_processor.time.sleep', sleep)
+    # event_processor's own time only: time.sleep is shared by every thread, and other threads (pymongo's) would run this
+    mocker.patch('xxcommon.event_processor.time', mocker.Mock(sleep = sleep))
     proc = PingCounter()
     with pytest.raises(KeyboardInterrupt):
         proc.run(poll_seconds = 5)
