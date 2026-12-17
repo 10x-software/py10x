@@ -28,19 +28,21 @@ Known follow-up work that is not scheduled yet. Each item is a short summary; th
   usage rule for now. Options: detect it in debug mode, or support it on Python 3.12+ with `sys.monitoring`.
 - **Free-threaded Python** — added 2026-11-16, [#179](https://github.com/10x-software/py10x/issues/179). Not supported; likely a large change. The kernel relies
   on the GIL: process-wide state (`BProcessContext::PC` flags, `s_default_type`, class
-  registries), caches and graph nodes shared between threads, and Python-side globals (the store resource stack,
-  `Scenario.s_instances`, `s_storage_helper_cached`, the instrumentation registry). The pybind11 module would also
-  have to declare `py::mod_gil_not_used()`. Urgency is low: `requires-python` stops before 3.14, free-threaded builds
-  are opt-in and not the default even in 3.14, and an extension that doesn't declare support re-enables the GIL in
-  them. Revisit when adding 3.14 support or when a user needs parallel threads.
+  registries) and Python-side globals (the store resource stack, `Scenario.s_instances`, `s_storage_helper_cached`, the
+  instrumentation registry). Caches and graph nodes are less of a problem since 2026-12-06: each thread has its own
+  default cache, and a graph shared with `share()` is locked. The pybind11 module would also have to declare
+  `py::mod_gil_not_used()`. Urgency is low: `requires-python` stops before 3.14, free-threaded builds are opt-in and
+  not the default even in 3.14, and an extension that doesn't declare support re-enables the GIL in them. Revisit when
+  adding 3.14 support or when a user needs parallel threads.
 - **Re-entering a processor that is already on the stack** — added 2026-11-16,
   [#180](https://github.com/10x-software/py10x/issues/180). `begin_using()` pushes it again: below the top it drops the
   scope in between without reparenting; on top it hides who manages the scope. Proposed: always raise. Production code
   never re-enters; `AadcExec`, a `SaveIfChanged` test, two Rio tests and a nested anonymous `Scenario` would change.
 - **`AsOfContext` applies to every thread** — added 2026-11-16,
   [#181](https://github.com/10x-software/py10x/issues/181). Its isolated cache is per thread, but its as-of helpers are
-  set on classes, so other threads read historical data and leave it in the shared cache. Proposed: a thread-local
-  stack of active contexts, from which the storage-helper descriptor derives and caches the helpers.
+  set on classes, so other threads read historical data during the block and keep it in their own caches afterward (the
+  default cache is per thread since 2026-12-06, so it spreads no further). Proposed: a thread-local stack of active
+  contexts, from which the storage-helper descriptor derives and caches the helpers.
 - **The resource stack is one per process** — added 2026-12-06, issue not filed yet. `ResourceType.resource_stack`
   (`core_10x/resource.py`) is a plain `deque` shared by every thread, so a thread reads and saves in the store another
   thread entered with `with store:`, and when two threads' blocks overlap, an exit can pop the other thread's entry. Found
