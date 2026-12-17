@@ -696,3 +696,76 @@ class TestBundleHistoryBehavior:
         assert d.id().value in dog_ids
         assert d.id().value not in cat_ids
         assert c.id().value not in dog_ids
+
+
+#---------------------------------------------------------------------------
+# custom_collection: the base's flag holds for every member
+#---------------------------------------------------------------------------
+
+
+class Zoo(Bundle, members_known = True, custom_collection = True):
+    name: str = T(T.ID)
+
+
+class Lion(Zoo):
+    mane: str = T()
+
+
+class Seal(Zoo):
+    pool: int = T()
+
+
+class TestBundleCustomCollection:
+    def test_members_inherit_custom_collection(self):
+        assert Lion.s_custom_collection and Seal.s_custom_collection
+        assert Lion.s_history_class.s_custom_collection
+
+    def test_member_requires_collection_name(self):
+        with CACHE_ONLY(), pytest.raises(TypeError, match = 'requires _collection_name'):
+            Lion(name = 'leo')
+
+    @pytest.mark.parametrize('custom_collection', [True, False])
+    def test_member_must_match_base(self, custom_collection):
+        class _Base(Bundle, members_known = True, custom_collection = custom_collection):
+            bid: str = T(T.ID)
+
+        class _Same(_Base, custom_collection = custom_collection):
+            pass
+
+        with pytest.raises(RuntimeError, match = 'differs from its bundle base'):
+
+            class _Other(_Base, custom_collection = not custom_collection):
+                pass
+
+    def test_members_share_the_named_collection(self, bundle_history_store):
+        a       = Lion(name = 'leo', _collection_name = 'zoo_a', _replace = True)
+        a.mane  = 'gold'
+        a.save().throw()
+        s       = Seal(name = 'sid', _collection_name = 'zoo_a', _replace = True)
+        s.pool  = 3
+        s.save().throw()
+        b       = Lion(name = 'leo', _collection_name = 'zoo_b', _replace = True)
+        b.mane  = 'black'
+        b.save().throw()
+
+        assert a is not b
+        assert Lion.collection('zoo_a') is Zoo.collection('zoo_a') is Seal.collection('zoo_a')
+        assert {doc['_id'] for doc in Zoo.collection('zoo_a').find()} == {'Lion|leo', 'Seal|sid'}
+        assert {doc['_id'] for doc in Zoo.collection('zoo_b').find()} == {'Lion|leo'}
+
+        assert [(type(x), x.mane) for x in Lion.load_many(_coll_name = 'zoo_a')] == [(Lion, 'gold')]
+        assert {(type(x), x.id().collection_name) for x in Zoo.load_many(_coll_name = 'zoo_a')} == {(Lion, 'zoo_a'), (Seal, 'zoo_a')}
+
+    def test_history_goes_to_the_named_history_collection(self, bundle_history_store):
+        for coll_name, mane in (('zoo_a', 'gold'), ('zoo_b', 'black')):
+            lion        = Lion(name = 'leo', _collection_name = coll_name, _replace = True)
+            lion.mane   = mane
+            lion.save().throw()
+        seal        = Seal(name = 'sid', _collection_name = 'zoo_a', _replace = True)
+        seal.pool   = 3
+        seal.save().throw()
+
+        assert {'zoo_a#history', 'zoo_b#history'} <= set(bundle_history_store.collection_names())
+        assert [(h['_cls'], h['_traitable_id'], h['mane']) for h in Lion.history(_collection_name = 'zoo_a')] == [('Lion#history', 'Lion|leo', 'gold')]
+        with pytest.raises(RuntimeError, match = 'requires custom _collection_name'):
+            Lion.history()

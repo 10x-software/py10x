@@ -1624,8 +1624,16 @@ class Bundle(Traitable):
     @classmethod
     def check_integrity(cls, root_class: bool, rc: RC):
         super().check_integrity(root_class, rc)
-        if cls.s_bundle_base and not cls.is_bundle_base() and not cls.is_storable():
+        base = cls.s_bundle_base
+        if not base or cls.is_bundle_base():
+            return
+
+        if not cls.is_storable():
             rc.add_error(f'{cls} is not storable')
+
+        #-- loading through the base hands every record the collection name it was found in
+        if cls.s_custom_collection != base.s_custom_collection:
+            rc.add_error(f'{cls}: custom_collection = {cls.s_custom_collection} differs from its bundle base {base}')
 
     @classmethod
     def serialize_class_id(cls) -> str:
