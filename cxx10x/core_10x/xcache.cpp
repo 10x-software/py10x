@@ -24,13 +24,17 @@ XCache* XCache::default_cache() {
     return ThreadContext::default_cache();
 }
 
+//-- The nearest cache that has an entry for the object, searching upward from this one. An entry that is still to load is
+//-- skipped if a cache above has one too: a reference made here before the cache above had its entry would otherwise load
+//-- the object a second time, into this cache.
 XCache *XCache::find_origin_cache(const TID &tid) {
-    auto parent = this;
-    while(parent) {
-        if (parent->find_object_cache(tid))
-            return parent;
-        parent = parent->m_parent;
-    }
+    for (auto cache = this; cache; cache = cache->m_parent)
+        if (const auto oc = cache->find_object_cache(tid)) {
+            if (oc->lazy_load_flags() & LOAD_REQUIRED && cache->m_parent)
+                if (const auto cache_above = cache->m_parent->find_origin_cache(tid))
+                    return cache_above;
+            return cache;
+        }
     return nullptr;
 }
 

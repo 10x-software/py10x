@@ -77,8 +77,8 @@ public:
 class PY10X_API BTraitable {
 protected:
     TID     m_tid;
-    XCache* m_origin_cache;
-    uint64_t m_origin_cache_generation = 0;
+    mutable XCache* m_origin_cache;         //-- mutable: see lazy_load_flags()
+    mutable uint64_t m_origin_cache_generation = 0;
 
 public:
     explicit BTraitable(const BTraitableClass* cls, const py::object& id) : m_tid(cls, id) {
@@ -99,7 +99,19 @@ public:
 
     void set_lazy_load_flags(const unsigned flags) const { origin_cache()->set_lazy_load_flags(m_tid, flags); }
     void clear_lazy_load_flags(unsigned lazy_load_flags) const { origin_cache()->clear_lazy_load_flags(m_tid, lazy_load_flags); }
-    [[nodiscard]] unsigned lazy_load_flags() const { return origin_cache()->lazy_load_flags(m_tid); }
+    //-- a reference still to load moves to the cache above that came to know the object after the reference was made
+    [[nodiscard]] unsigned lazy_load_flags() const {
+        const auto cache = origin_cache();
+        const auto flags = cache->lazy_load_flags(m_tid);
+        if (!(flags & XCache::LOAD_REQUIRED))
+            return flags;
+
+        const auto cache_above = cache->find_origin_cache(m_tid);
+        if (cache_above == cache)
+            return flags;
+
+        return set_origin_cache(cache_above)->lazy_load_flags(m_tid);
+    }
 
     py::object lazy_load_if_needed();
 
@@ -123,7 +135,7 @@ public:
     bool id_exists();
 
     void set_id_value(const py::object& id_value) const         { m_tid.set_id_value(id_value); }
-    XCache* set_origin_cache(XCache *oc) {
+    XCache* set_origin_cache(XCache *oc) const {
         m_origin_cache = oc;
         m_origin_cache_generation = oc ? oc->generation() : 0;
         return oc;
