@@ -24,7 +24,7 @@ public:
     static constexpr unsigned EXPENSIVE     = 0x100;
     static constexpr unsigned HIDDEN        = 0x200;
     static constexpr unsigned FAUX          = 0x400;
-    static constexpr unsigned ID_LIKE       = ID|FAUX;
+    static constexpr unsigned ID_LIKE       = ID | FAUX;
     static constexpr unsigned OFFGRAPH_SET  = 0x800;
     static constexpr unsigned TS_TIME       = 0x1000;
     static constexpr unsigned TS_USER       = 0x2000;

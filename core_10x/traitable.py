@@ -1507,10 +1507,6 @@ class traitable_trait(concrete_traits.nucleus_trait, data_type = Traitable, base
 
         raise ValueError(f'{self.data_type} - may not be constructed from {def_value}')
 
-    _REF_CLS_SEP    = '~'
-    _REF_COLL_SEP   = '^'
-    _REF_ID_ESCAPE  = f'%{_REF_CLS_SEP}{_REF_COLL_SEP}'
-
     def serialize(self, value: Traitable) -> dict | str:
         """Pack non-embedded *id* refs to a string; leave embedded / full payloads as dict."""
         if (embeddable := value.s_embeddable) and self.flags_on(T.NOT_EMBEDDABLE):
@@ -1526,23 +1522,20 @@ class traitable_trait(concrete_traits.nucleus_trait, data_type = Traitable, base
 
     @classmethod
     def _pack_xref(cls, val: dict) -> str | None:
+        cls_id = ''
         if val.get(Nucleus.TYPE_TAG()) == Nucleus.NX_RECORD_TAG():
             if not (obj := val.get(Nucleus.OBJECT_TAG())):
                 raise RuntimeError(f'No object tag in nucleus record: {val}')
             if not (cls_id := val.get(Nucleus.CLASS_TAG())):
                 raise RuntimeError(f'No class tag in nucleus record: {val}')
-            class_prefix    = f'{cls_id}{cls._REF_CLS_SEP}'
-            val             = obj
-        else:
-            class_prefix = ''
+            val = obj
         if not (id_val := val.get(Nucleus.ID_TAG())):
             raise RuntimeError(f'No id in record: {val}')
         if isinstance(id_val, list):    #-- ID trait values of a non-storable object: marked by a double separator, with or without a class
-            class_prefix    = f'{class_prefix or cls._REF_CLS_SEP}{cls._REF_CLS_SEP}'
-            id_val          = json.dumps(id_val, separators = (',', ':'), default = datetime.isoformat)
-        id_enc      = ''.join(f'%{ord(c):02X}' if c in cls._REF_ID_ESCAPE else c for c in id_val)
+            cls_id  = f'{cls_id}{cls._REF_CLS_SEP}'
+            id_val  = json.dumps(id_val, separators = (',', ':'), default = datetime.isoformat)
         coll_suffix = f'{cls._REF_COLL_SEP}{coll}' if (coll := val.get(Nucleus.COLLECTION_TAG())) else ''
-        return f'{class_prefix}{id_enc}{coll_suffix}'
+        return f'{cls.join_class_id(cls_id, id_val)}{coll_suffix}'
 
     @classmethod
     def _unpack_xref(cls, s: str) -> dict:

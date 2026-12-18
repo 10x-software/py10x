@@ -1,7 +1,10 @@
 from datetime import date
+from typing import Any
 
 import pytest
 from core_10x.exec_control import GRAPH_ON, INTERACTIVE
+from core_10x.nucleus import Nucleus
+from core_10x.package_refactoring import PackageRefactoring
 from core_10x.traitable import RT, T, Traitable
 from core_10x.traitable_id import ID
 from core_10x.ts_store import TsStore
@@ -486,3 +489,126 @@ def test_id_trait_values_and_morph_of_a_lazy_reference(lazy_reference):
 
         with GRAPH_ON():
             assert lazy_reference().morph(tenor = '10Y').id().value == 'SOFR|10Y'
+
+
+#----------------------------------------------------------------------------
+#   The class of a value in its ID part
+#----------------------------------------------------------------------------
+
+
+class Leg(Traitable, keep_history = False):
+    name: str = T(T.ID)
+
+
+class FundedLeg(Leg, keep_history = False):
+    pass
+
+
+class LegPrice(Traitable, keep_history = False):
+    leg: Leg        = T(T.ID)
+    price: float    = T()
+
+
+def test_subclass_value_has_its_class_in_the_id_part():
+    """A Leg and a FundedLeg with the same ID are different legs: without the class, their prices would be one object."""
+    with TsStore.instance_from_uri('duckdb://'):
+        with GRAPH_ON():
+            exact   = LegPrice(leg = Leg(name = 'x'), price = 1., _update = True)
+            sub     = LegPrice(leg = FundedLeg(name = 'x'), price = 2., _update = True)
+            assert exact.id().value == 'x'
+            assert sub.id().value == f'{PackageRefactoring.find_class_id(FundedLeg)}~x'     #-- as its stored reference
+            assert exact.save() and sub.save()
+
+        with GRAPH_ON():
+            assert {(type(p.leg), p.price) for p in LegPrice.load_many()} == {(Leg, 1.), (FundedLeg, 2.)}
+
+
+def test_own_class_value_cannot_give_a_subclass_id_part():
+    """A value's ID is escaped as in a reference: a Leg named as a FundedLeg's ID part is not that FundedLeg."""
+    with TsStore.instance_from_uri('duckdb://'), GRAPH_ON():
+        sub_part    = f'{PackageRefactoring.find_class_id(FundedLeg)}~x'
+        sub         = LegPrice(leg = FundedLeg(name = 'x'), price = 1., _update = True)
+        exact       = LegPrice(leg = Leg(name = sub_part), price = 2., _update = True)
+        assert sub.id().value == sub_part
+        assert exact.id().value == sub_part.replace('~', '%7E')
+        assert (sub.price, exact.price) == (1., 2.)
+        assert LegPrice(leg = Leg(name = '5%~^'), price = 3., _update = True).id().value == '5%25%7E%5E'
+
+
+class Node(Traitable, keep_history = False):
+    pass
+
+
+class Atom(Node, keep_history = False):
+    name: str = T(T.ID)
+
+
+class Neg(Node, keep_history = False):
+    of: Node = T(T.ID)
+
+
+class SubNeg(Neg, keep_history = False):
+    pass
+
+
+class NegPrice(Traitable, keep_history = False):
+    neg: Neg        = T(T.ID)
+    price: float    = T()
+
+
+def test_wrapper_of_a_subclass_instance_is_not_that_instance():
+    """A Neg of a SubNeg has that SubNeg's ID part as its own ID, with no one writing a class id into a name."""
+    with TsStore.instance_from_uri('duckdb://'), GRAPH_ON():
+        inner       = SubNeg(of = Atom(name = 'a'))
+        outer       = Neg(of = inner)
+        of_inner    = NegPrice(neg = inner, price = 1., _update = True)
+        of_outer    = NegPrice(neg = outer, price = 2., _update = True)
+        assert outer.id().value == f'{PackageRefactoring.find_class_id(SubNeg)}~{inner.id().value.replace("~", "%7E")}'
+        assert of_inner.id().value == outer.id().value
+        assert of_outer.id().value == outer.id().value.replace('%', '%25').replace('~', '%7E')
+        assert (of_inner.price, of_outer.price) == (1., 2.)
+
+
+class Tag(Nucleus):
+    def __init__(self, v: str):
+        self.v = v
+
+    def to_str(self) -> str:
+        return self.v
+
+    @classmethod
+    def same_values(cls, value1, value2) -> bool:
+        return value1.v == value2.v
+
+
+class SubTag(Tag):
+    pass
+
+
+class Tagged(Traitable, keep_history = False):
+    tag: Tag    = T(T.ID)
+    n: int      = T()
+
+
+def test_non_traitable_subclass_value_has_its_class_in_the_id_part():
+    """As a traitable: the rule is the trait's, for any nucleus it serializes with its class."""
+    with TsStore.instance_from_uri('duckdb://'), GRAPH_ON():
+        exact   = Tagged(tag = Tag('x~'), n = 1, _update = True)
+        sub     = Tagged(tag = SubTag('x~'), n = 2, _update = True)
+        assert exact.id().value == 'x%7E'
+        assert sub.id().value == f'{PackageRefactoring.find_class_id(SubTag)}~x%7E'
+        assert (exact.n, sub.n) == (1, 2)
+
+
+def test_any_trait_may_not_be_an_id_trait():
+    """Its values have no class in common to be told apart by: 1, '1' and a traitable with the ID 1 would give one ID."""
+    with pytest.raises(RuntimeError, match = r'AnyKey.key - a trait of any type may NOT be an ID trait'):
+
+        class AnyKey(Traitable):
+            key: Any = T(T.ID)
+
+    class AnyLike(Traitable):   #-- an ID_LIKE trait is not in the ID
+        name: str   = RT(T.ID)
+        key: Any    = RT(T.ID_LIKE)
+
+    assert AnyLike(name = 'a', key = 1).id().value == 'a'

@@ -335,6 +335,12 @@ class any_trait(Trait, data_type = XNoneType):  #-- any
     s_ui_hint           = Ui.NONE
     s_serialize_to_type = dict
 
+    def check_integrity(self, cls, rc: RC):
+        super().check_integrity(cls, rc)
+        #-- values of different classes would give the same ID part; an ID_LIKE trait is not in the ID
+        if self.flags_on(T.ID) and not self.flags_on(T.ID_LIKE - T.ID):
+            rc.add_error(f'{cls.__name__}.{self.name} - a trait of any type may NOT be an ID trait')
+
     def to_str(self, v) -> str:
         return str(v)
 
@@ -364,11 +370,26 @@ class nucleus_trait(Trait, data_type = Nucleus, base_class = True):
     s_ui_hint           = Ui.NONE
     s_serialize_to_type = (dict, str)
 
+    #-- <class id>~<ID>^<collection>: an ID part with the class of its value, and a reference to a traitable
+    _REF_CLS_SEP        = '~'
+    _REF_COLL_SEP       = '^'
+    _REF_ID_ESCAPES     = str.maketrans({c: f'%{ord(c):02X}' for c in f'%{_REF_CLS_SEP}{_REF_COLL_SEP}'})
+
+    def value_class_id(self, value) -> str:
+        """The class id that a value's ID part and serialized form have: of a subclass value; none for the trait's own class."""
+        return '' if type(value) is self.data_type else PackageRefactoring.find_class_id(type(value))
+
+    @classmethod
+    def join_class_id(cls, class_id: str, id_value: str) -> str:
+        """`<class id>~<ID>`, or the ID alone with no class id. The ID is escaped: a `~` that is not escaped only follows a class id."""
+        id_value = id_value.translate(cls._REF_ID_ESCAPES)
+        return f'{class_id}{cls._REF_CLS_SEP}{id_value}' if class_id else id_value
+
     def to_str(self, v) -> str:
         return self.data_type.to_str(v)
 
     def to_id(self, v) -> str:
-        return self.data_type.to_id(v)
+        return self.join_class_id(self.value_class_id(v), self.data_type.to_id(v))
 
     def from_str(self, s: str) -> Nucleus:
         return self.data_type.from_str(s)
@@ -383,10 +404,8 @@ class nucleus_trait(Trait, data_type = Nucleus, base_class = True):
         return self.data_type.same_values(value1, value2)
 
     def serialize(self, value: Nucleus):
-        if type(value) is self.data_type:
-            return value.serialize(self.flags_on(T.EMBEDDED))
-
-        return Nucleus.serialize_any(value, self.flags_on(T.EMBEDDED))
+        embed = self.flags_on(T.EMBEDDED)
+        return Nucleus.serialize_any(value, embed) if self.value_class_id(value) else value.serialize(embed)
 
     def deserialize(self, serialized_value) -> Nucleus:
         if isinstance(serialized_value, dict) and (value := Nucleus.deserialize_record(serialized_value)):
