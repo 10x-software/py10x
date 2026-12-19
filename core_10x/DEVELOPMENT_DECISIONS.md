@@ -9,8 +9,9 @@ What changed for users is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 **Problem.** A reference object (`Ccy`, `CcyCross`, `Calendar`) belongs to the cache it was first made in, while `@cache`
 keeps it for the life of the process: made inside a graph or a `create_root()`, it is unusable after it.
-`default_cache = True` puts it on the default cache of one root and thread only. The plan, in two phases, is
-[`docs/global_cache_plan.md`](../docs/global_cache_plan.md); its "Decisions" section has the detail of what follows.
+`default_cache = True` puts it on the default cache of one root and thread only. The plan, in two phases with an
+unrelated `EVAL_ONCE` fix between them (phase 1.5), is [`docs/global_cache_plan.md`](../docs/global_cache_plan.md); its
+"Decisions" section has the detail of what follows.
 
 **Decided, phase 1: the global cache.**
 
@@ -46,7 +47,8 @@ not hold an object that dies with a graph or a scenario. Two ways of doing it ar
   cache must be the holder's or one above (for a container, each traitable in it).
 - **An `EVAL_ONCE` getter that returns an object made in the graph it happened to run in.** Today the node is kept in the
   object's origin cache, but the getter runs under the current processor (`EvalOnceProc::get_value_off_graph`).
-  Provisional: run the getter in the origin cache, in phase 1. This is a general fix to EVAL_ONCE, not related to global_cache.
+  Provisional: run the getter in the origin cache. This is a general fix to `EVAL_ONCE`, not related to the global
+  cache, so it is not part of phase 1: it is phase 1.5, on its own (2026-12-19).
 
 ---
 
