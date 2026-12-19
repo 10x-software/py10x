@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from core_10x.basket import Basket
 from core_10x.named_constant import NamedCallable
+from core_10x.rel_db import RelDb
 from core_10x.trait_method_error import TraitMethodError
 from core_10x.traitable import RT, T, Traitable
 from core_10x.xnone import XNone
@@ -56,13 +57,14 @@ class FinBasket(Basket):
 
         missing_quotes = {}
         failed         = {}
-        for inst, _qty in self.members_qtys():
-            try:
-                _ = inst.price
-            except MissingMktQuoteError as e:
-                missing_quotes[inst] = e
-            except TraitMethodError as e:
-                failed[inst] = e
+        with RelDb.batch():     #-- MdReaderRelTable opens its RelDb per ticker
+            for inst, _qty in self.members_qtys():
+                try:
+                    _ = inst.price
+                except MissingMktQuoteError as e:
+                    missing_quotes[inst] = e
+                except TraitMethodError as e:
+                    failed[inst] = e
 
         return missing_quotes, failed
 

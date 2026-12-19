@@ -285,6 +285,89 @@ class TestBasketBasics:
             assert isinstance(b.the_bucket, BucketDict)
 
 
+class TestPruned:
+    @staticmethod
+    def _qtys(basket: Basket) -> dict:
+        return {m.name: q for m, q in basket.members_qtys()}
+
+    def test_drops_qtys_within_tol(self):
+        with CACHE_ONLY():
+            a, b, c, d  = (Animal(name = n) for n in 'abcd')
+            basket      = Basket.of((a, 2.0), (b, 5.0), (b, -5.0), (c, 0.5), (d, -3.0), base_class = Animal)
+            assert self._qtys(basket.pruned(0.0)) == {'a': 2.0, 'c': 0.5, 'd': -3.0}
+            assert self._qtys(basket.pruned(0.5)) == {'a': 2.0, 'd': -3.0}  # |qty| == tol goes too
+            assert self._qtys(basket) == {'a': 2.0, 'b': 0.0, 'c': 0.5, 'd': -3.0}  # itself unchanged
+
+    def test_all_pruned_gives_usable_empty_basket(self):
+        with CACHE_ONLY():
+            a       = Animal(name = 'a')
+            pruned  = Basket.of((a, 0.0), base_class = Animal).pruned(0.0)
+            assert self._qtys(pruned) == {}
+            assert pruned.add(a, 4.0)
+            assert self._qtys(pruned) == {'a': 4.0}
+
+    def test_pruned_member_is_not_evaluated(self):
+        class Priced(Traitable):
+            name: str       = T(T.ID)
+            price: float    = RT()
+
+            def price_get(self) -> float:
+                if self.name == 'no_quote':
+                    raise ValueError('no quote')
+                return 2.0
+
+        class AGG(NamedCallable):
+            PRICE = lambda gen: sum(v * q for v, q in gen)
+
+        with CACHE_ONLY():
+            basket = Basket.of((Priced(name = 'ok'), 3.0), (Priced(name = 'no_quote'), 0.0), base_class = Priced, aggregator_class = AGG)
+            with pytest.raises(TraitMethodError):
+                _ = basket.price
+            assert basket.pruned(0.0).price == 6.0
+
+    def test_keeps_class_and_settings(self):
+        class AnimalBasket(Basket, bucket_shape = BUCKET_SHAPE.SET):
+            def base_class_get(self):
+                return Animal
+
+        with CACHE_ONLY():
+            dog     = Dog(name = 'rex')
+            pruned  = AnimalBasket(subclasses_allowed = False, reset_members_on_set_bucketizers = False, aggregator_class = SUM_WEIGHT).pruned(0.0)
+            assert type(pruned) is AnimalBasket
+            assert pruned.base_class is Animal
+            assert not pruned.add(dog)
+            assert not pruned.reset_members_on_set_bucketizers
+            assert pruned.aggregator_class is SUM_WEIGHT
+            assert isinstance(pruned.the_bucket, BucketSet)
+
+    def test_keeps_explicit_bucket_shape(self):
+        with CACHE_ONLY():
+            a       = Animal(name = 'a')
+            pruned  = Basket.of((a, 1.0), (a, 1.0), base_class = Animal, bucket_shape = BUCKET_SHAPE.LIST).pruned(0.0)
+            pruned.add(a)
+            assert [m.name for m, _ in pruned.members_qtys()] == ['a', 'a', 'a']
+
+    def test_keeps_bucketizers_and_drops_empty_buckets(self):
+        with CACHE_ONLY():
+            a, b, c             = (Animal(name = n) for n in 'abc')
+            a.species           = b.species = 'canine'
+            c.species           = 'feline'
+            basket              = Basket(base_class = Animal)
+            basket.bucketizers  = [Bucketizer.by_feature(Animal, Animal.T.species)]
+            for animal, qty in ((a, 2.0), (b, 0.0), (c, 0.0)):
+                basket.add(animal, qty)
+
+            pruned = basket.pruned(0.0)
+            assert {tag: dict(bucket.members_qtys()) for tag, bucket in pruned.tags_buckets()} == {('canine',): {a: 2.0}}
+
+            pruned.add(c, 7.0)  # the bucketizers still route new members
+            assert {tag: dict(bucket.members_qtys()) for tag, bucket in pruned.tags_buckets()} == {('canine',): {a: 2.0}, ('feline',): {c: 7.0}}
+
+            pruned.add_bucketizer(Bucketizer.by_class(Animal))
+            assert (len(basket.bucketizers), len(pruned.bucketizers)) == (1, 2)  # the original keeps its own
+            assert dict(basket.buckets_by_subtags('feline'))[('feline',)].data == {c: 0.0}
+
+
 class TestBasketRegressionGuards:
     """Regression tests for real bugs: wrong iteration API, embedded-list append, f_aggregator None."""
 

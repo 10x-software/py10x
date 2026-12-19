@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from datetime import date
 
 import duckdb
+import ibis
 import pytest
 from core_10x.environment_variables import EnvVars
 from core_10x.exec_control import GRAPH_ON
@@ -471,6 +472,21 @@ def test_ingest_mkt_data_goes_on_past_a_missing_quote_and_a_failing_getter(md_db
             assert IRSwapQuotable.exists_in_store(q.id())
         finally:
             q.delete().throw()
+
+
+def test_ingest_mkt_data_connects_to_the_source_once(md_db, monkeypatch):
+    pc      = switch_to_test_source(PRICING_MODE.INGESTING)
+    connect = ibis.connect
+    uris    = []
+    monkeypatch.setattr(ibis, 'connect', lambda uri: uris.append(uri) or connect(uri))
+    with GRAPH_ON():
+        basket = FinBasket.of(*((SwapQuoteInstrument(mkt_name = mkt_name), 1.) for mkt_name in ('SONIA', 'SOFR')))
+        try:
+            missing_quotes, failed = basket.ingest_mkt_data()
+            assert (len(missing_quotes), len(failed)) == (1, 0)     #-- both were looked up: SONIA has no record
+            assert len(uris) == 1
+        finally:
+            delete_stored_swaps(pc, 'SOFR', '5Y')
 
 
 def test_ingest_mkt_data_needs_an_ingesting_context(md_db):

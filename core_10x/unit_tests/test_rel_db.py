@@ -132,3 +132,97 @@ def test_rel_db_connection_closed_after_context_exit(temp_duckdb):
         pass
     # After exit, _connection must be cleaned up.
     assert db._connection is None
+
+
+def test_rel_db_nested_blocks_share_the_outermost_connection(temp_duckdb):
+    db = temp_duckdb
+    with db:
+        connection = db._connection
+        with RelDb.instance_from_uri(db._uri) as inner:
+            assert inner is db
+            assert inner._connection is connection
+            assert inner.query('prices').count().to_pyarrow().as_py() == 2
+
+        assert db._connection is connection
+        assert db.query('prices').count().to_pyarrow().as_py() == 2
+
+    assert db._connection is None
+
+
+def test_rel_db_nested_block_that_raises_keeps_the_outer_connection(temp_duckdb):
+    db = temp_duckdb
+    with db:
+        with pytest.raises(ValueError, match = 'inner'), db:
+            raise ValueError('inner')
+
+        assert db.query('prices').count().to_pyarrow().as_py() == 2
+
+    assert db._connection is None
+
+
+def test_rel_db_insert_raises_after_a_nested_block(temp_duckdb):
+    db = temp_duckdb
+    with db:
+        with db:
+            pass
+        with pytest.raises(RuntimeError, match = 'context manager'):
+            db.insert('test_data', pl.DataFrame({'a': [1]}))
+
+
+def test_rel_db_reconnects_after_a_failed_connect(temp_duckdb, monkeypatch):
+    import ibis
+
+    def refuse(uri):
+        raise ConnectionError('refused')
+
+    db = temp_duckdb
+    with monkeypatch.context() as m:
+        m.setattr(ibis, 'connect', refuse)
+        with pytest.raises(ConnectionError, match = 'refused'):
+            db.on_enter()
+
+    with db:
+        assert db.query('prices').count().to_pyarrow().as_py() == 2
+
+    assert db._connection is None
+
+
+def test_rel_db_batch_keeps_the_connection_between_blocks(temp_duckdb):
+    db = temp_duckdb
+    with RelDb.batch():
+        assert db._connection is None   #-- opens nothing itself
+        with db:
+            connection = db._connection
+        with RelDb.batch(), db:         #-- joins the outer batch
+            assert db._connection is connection
+        assert db._connection is connection
+
+        with pytest.raises(RuntimeError, match = 'context manager'):
+            db.insert('test_data', pl.DataFrame({'a': [1]}))
+
+    assert db._connection is None
+    db.insert('test_data', pl.DataFrame({'a': [1]}))
+    with db:
+        assert db._connection is not connection
+    assert db._connection is None
+
+
+def test_rel_db_batch_closes_its_connections_when_it_raises(temp_duckdb):
+    db = temp_duckdb
+    with pytest.raises(ValueError, match = 'stop'), RelDb.batch():
+        with db:
+            pass
+        raise ValueError('stop')
+
+    assert db._connection is None
+    assert RelDb.s_batch is None
+
+
+def test_rel_db_batch_leaves_a_connection_opened_before_it(temp_duckdb):
+    db = temp_duckdb
+    with db:
+        with RelDb.batch(), db:
+            pass
+        assert db.query('prices').count().to_pyarrow().as_py() == 2
+
+    assert db._connection is None

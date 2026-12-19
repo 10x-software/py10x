@@ -322,10 +322,13 @@ credentials from the vault automatically:
 with Traitable.store_from_uri('mongodb://vault.example.com:27018/main') as s:
     ...
 
-# A relational database registered by the admin in step 4
-with RelDb.instance_from_uri('postgresql://pg.example.com:5432/analytics') as db:
+# A relational database registered by the admin in step 4, whose URI is saved in the main store
+# as NamedRelDbResource 'analytics'
+with NamedRelDbResource.existing_instance(logical_name='analytics').resource_instance() as db:
     ...
 ```
+
+`RelDb.instance_from_uri(uri)` does not use the vault: it connects with the credentials it is given.
 
 ### Off-boarding
 
