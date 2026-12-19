@@ -12,7 +12,7 @@ from core_10x.traitable import RC, RC_TRUE, RT, T, Trait, Traitable, XNone
 from core_10x.xinf import XInf
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
 class Bucket(Traitable, root_class = True, embeddable = True):
     def calc_trait_values(self, trait_name: str, aggregator_f: Callable):
@@ -381,9 +381,9 @@ class Basket(Traitable, embeddable = True):
         return self.raw_set_trait_value(trait, bucketizers)
 
     def add_bucketizers(self, bucketizers: list[Bucketizer], replace = False) -> bool:
-        return self._add_tags_buckets(self.tags_buckets(),bucketizers,replace=replace)
+        return self._add_tags_buckets(self.tags_buckets(), bucketizers, replace = replace)
 
-    def _add_tags_buckets(self, tags_buckets:dict, new_bucketizers: list[Bucketizer], replace = False, tol = None) -> bool:
+    def _add_tags_buckets(self, tags_buckets: Iterable[tuple[tuple, Bucket]], new_bucketizers: list[Bucketizer], replace = False, tol = None) -> bool:
         new_buckets     = {}
         new_bucket      = None
         use_the_bucket  = (replace or not self.bucketizers) and not new_bucketizers
@@ -479,7 +479,7 @@ class Basket(Traitable, embeddable = True):
             aggregator_class                 = self.aggregator_class,
             bucketizers                      = list(self.bucketizers),
         )
-        basket._add_tags_buckets(self.tags_buckets(),(),tol=tol)
+        basket._add_tags_buckets(self.tags_buckets(), (), tol = tol)
         return basket
 
     def tags_buckets(self):

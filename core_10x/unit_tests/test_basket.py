@@ -367,6 +367,20 @@ class TestPruned:
             assert (len(basket.bucketizers), len(pruned.bucketizers)) == (1, 2)  # the original keeps its own
             assert dict(basket.buckets_by_subtags('feline'))[('feline',)].data == {c: 0.0}
 
+    def test_members_stay_in_their_buckets_when_a_feature_changes(self):
+        with CACHE_ONLY():
+            a, b                = (Animal(name = n) for n in 'ab')
+            a.species           = b.species = 'canine'
+            basket              = Basket(base_class = Animal)
+            basket.bucketizers  = [Bucketizer.by_feature(Animal, Animal.T.species, 'canine', 'feline')]
+            basket.add(a, 2.0)
+            basket.add(b, 3.0)
+
+            a.species   = 'feline'  # now belongs to another bucket
+            b.species   = 'lupine'  # now belongs to none
+            pruned      = basket.pruned(0.0)
+            assert {tag: dict(bucket.members_qtys()) for tag, bucket in pruned.tags_buckets()} == {('canine',): {a: 2.0, b: 3.0}}
+
 
 class TestBasketRegressionGuards:
     """Regression tests for real bugs: wrong iteration API, embedded-list append, f_aggregator None."""
