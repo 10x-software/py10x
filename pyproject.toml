@@ -8,7 +8,7 @@ authors = [
 license = {text = "MIT"}
 requires-python = ">=3.11,<3.14"
 dependencies = [
-    "py10x-kernel (>=0.4.1rc5,<0.4.1rc6)",
+    "py10x-kernel (>=0.4.1rc6,<0.4.1rc7)",
     "py10x-infra (>=0.4.1rc3,<0.4.1rc4)",
     "importlib-resources (>=6.5.2,<6.6.0)",
     "numpy>=2.2.2,<2.5.0",
