@@ -5,7 +5,52 @@ What changed for users is in [`CHANGELOG.md`](../CHANGELOG.md).
 
 ---
 
-## 2026-12-18: The class of an ID trait's value in the ID
+## 2026-12-18: A global cache for reference data (by IAP and AMD; planned, not built)
+
+**Problem.** A reference object (`Ccy`, `CcyCross`, `Calendar`) belongs to the cache it was first made in, while `@cache`
+keeps it for the life of the process: made inside a graph or a `create_root()`, it is unusable after it.
+`default_cache = True` puts it on the default cache of one root and thread only. The plan, in two phases, is
+[`docs/global_cache_plan.md`](../docs/global_cache_plan.md); its "Decisions" section has the detail of what follows.
+
+**Decided, phase 1: the global cache.**
+
+- One global cache per process, above every thread's default cache. A class parameter `global_cache = True` replaces
+  `default_cache = True`, with no alias.
+- The global cache is found through the processor's default cache (its parent).
+- `create_root()` gets its own, fresh global cache from the start, freed with the root.
+- `VaultUser` is global, with `Calendar`, `Ccy` and `CcyCross`.
+
+**Decided, phase 2: `@cache` in C++.**
+
+- `@cache` moves to the kernel and keeps its values in the current processor's global cache, so a memoized object and
+  its memo have the same lifetime. `core_10x/global_cache.py` re-exports it: its uses don't change.
+- The global cache has two dicts of memos: one for values that are or hold a traitable, one for the rest.
+- Which dict is decided from the value, by a recursive check of containers, once per memo, when the value is first
+  computed. Not from a declaration on the function or its return annotation.
+- A traitable of a class that isn't global can't be memoized: `TypeError`.
+- A root's global cache has its own traitable memos, gone with the root, and shares the rest with the process global
+  cache.
+- A look-up goes to the shared dict first. For a memo whose value is or holds a traitable, the shared dict has a
+  special value that says: look in the current global cache's traitable dict.
+- A `@cache` function is expected to return the same value in every root. The per-root dict is there only so that a
+  memoized traitable is valid in its root. A function that returns an empty list in one root and traitables in another
+  is a user error, not checked: the first value's kind stands for all roots.
+- `f.clear()` clears the function's memos in both dicts: the current global cache's traitable dict and the shared one.
+
+**To discuss next, with a provisional decision for each.** A global object lives as long as the process, so it must
+not hold an object that dies with a graph or a scenario. Two ways of doing it are left:
+
+- **A value given to it at creation or set on it later:** `CcyCross(base_ccy = ccy)`, where `ccy` isn't global and was
+  made inside an ON_GRAPH scope. After that scope exits, reading the trait fails with "object not usable".
+  Provisional: a user error, with no check. If it bites, a check in debug mode when a value is set: the value's origin
+  cache must be the holder's or one above (for a container, each traitable in it).
+- **An `EVAL_ONCE` getter that returns an object made in the graph it happened to run in.** Today the node is kept in the
+  object's origin cache, but the getter runs under the current processor (`EvalOnceProc::get_value_off_graph`).
+  Provisional: run the getter in the origin cache, in phase 1. This is a general fix to EVAL_ONCE, not related to global_cache.
+
+---
+
+## 2026-12-18: The class of an ID trait's value in the ID (by IAP and AMD)
 
 **Problem.** A traitable's ID has one part per ID trait: what the trait's `to_id` gives for its value. For a trait of
 a `Nucleus` class (a traitable, an `RDate`) that part was the value's own ID without its class, though `serialize`
