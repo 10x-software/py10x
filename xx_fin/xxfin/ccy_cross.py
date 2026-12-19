@@ -13,7 +13,7 @@ class CCY_CROSS_TYPE(NamedConstant):
     INVERTED    = -1
     # REPLICATED - is not needed here, as resolve() will return a pair of contexts
 
-class CcyCross(Traitable):
+class CcyCross(Traitable, default_cache = True):
     """
     Today, USD is the world reserve ccy. Many rules, quotable markets, etc. are fully based on this fact.
     If that changes, the below code MAY need to be revisited!

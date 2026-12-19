@@ -9,8 +9,7 @@ from xxcommon.rdate import BIZDAY_ROLL_RULE, RDate
 from xxfin.fin_calendar import FinCalendar
 
 
-#-- TODO: _force_default_cache = True
-class Ccy(NamedTraitable):
+class Ccy(NamedTraitable, default_cache = True):
     bank_calendar: FinCalendar  = T(T.NOT_EMPTY)
     roll_rule: BIZDAY_ROLL_RULE = T(BIZDAY_ROLL_RULE.FOLLOWING)
 
