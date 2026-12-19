@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import pytest
 from core_10x.concrete_resource import CONCRETE_RESOURCE
-from core_10x.exec_control import CACHE_ONLY
+from core_10x.exec_control import CACHE_ONLY, GRAPH_OFF, GRAPH_ON
 from core_10x.testlib.vault_env import vault_env
 from core_10x.traitable import (
+    RT,
     NamedRelDbResource,
     NamedResource,
     NamedTsStore,
@@ -87,6 +88,14 @@ class TestNamedResourceIntegrity:
 #---------------------------------------------------------------------------
 # Behavioral tests for resource_instance() (uses vault_env fixture)
 #---------------------------------------------------------------------------
+
+
+class ResourceReader(Traitable):
+    named: NamedTsStore = RT()
+    stores: list        = RT()
+
+    def stores_get(self) -> list:
+        return [self.named.resource_instance() for _ in range(2)]
 
 
 class TestNamedResourceInstance:
@@ -186,3 +195,67 @@ class TestNamedResourceInstance:
         assert kwargs.get('dbname') == 'lonely'
         assert not kwargs.get('username')
         assert not kwargs.get('password')
+
+    def _spy_retrieve_ra(self, monkeypatch):
+        uris        = []
+        retrieve_ra = VaultResourceAccessor.retrieve_ra
+
+        def _spy(cls, resource_dt, resource_uri, *args, **kwargs):
+            uris.append(resource_uri)
+            return retrieve_ra(resource_dt, resource_uri, *args, **kwargs)
+
+        monkeypatch.setattr(VaultResourceAccessor, 'retrieve_ra', classmethod(_spy))
+        return uris
+
+    @pytest.mark.parametrize('graph', [GRAPH_ON, GRAPH_OFF])
+    @pytest.mark.parametrize('ra_for', ['uri', 'host', None])
+    def test_vault_lookup_is_remembered(self, vault_env, monkeypatch, graph, ra_for):  # noqa: F811  (pytest fixture)
+        env = vault_env
+        self._bootstrap_alice(env)
+        uri = ANOTHER_DB_URI if ra_for else NO_RA_URI    #-- user_init saved an RA for the vault host
+        if ra_for == 'uri':
+            with Traitable.vault_store():
+                VaultResourceAccessor.save_ra(CONCRETE_RESOURCE.TS_STORE, uri, RESOURCE_PWD, login = ALICE, username = ALICE).throw()
+
+        uris = self._spy_retrieve_ra(monkeypatch)
+        with CACHE_ONLY(), graph():
+            nts = NamedTsStore(logical_name = 'remembered_db', uri = uri, _replace = True)
+            for _ in range(3):
+                assert nts.resource_instance() is env.vault_db
+
+            assert (nts.ra is not None) == bool(ra_for)
+        assert uris == [uri]
+
+    @pytest.mark.parametrize('ra_for', ['uri', 'host', None])
+    def test_resource_instance_in_a_getter_on_graph(self, vault_env, ra_for):  # noqa: F811  (pytest fixture)
+        self._bootstrap_alice(vault_env)
+        uri = ANOTHER_DB_URI if ra_for else NO_RA_URI
+        if ra_for == 'uri':
+            with Traitable.vault_store():
+                VaultResourceAccessor.save_ra(CONCRETE_RESOURCE.TS_STORE, uri, RESOURCE_PWD, login = ALICE, username = ALICE).throw()
+
+        with CACHE_ONLY(), GRAPH_ON():
+            nts = NamedTsStore(logical_name = 'getter_db', uri = uri, _replace = True)
+            assert ResourceReader(named = nts).stores == [vault_env.vault_db] * 2
+
+    def test_vault_lookup_follows_uri_on_graph(self, vault_env, monkeypatch):  # noqa: F811  (pytest fixture)
+        self._bootstrap_alice(vault_env)
+        uris = self._spy_retrieve_ra(monkeypatch)
+        with CACHE_ONLY(), GRAPH_ON():
+            nts = NamedTsStore(logical_name = 'moved_db', uri = NO_RA_URI, _replace = True)
+            nts.resource_instance()
+            nts.uri = ANOTHER_DB_URI
+            nts.resource_instance()
+        assert uris == [NO_RA_URI, ANOTHER_DB_URI]
+
+    @pytest.mark.parametrize('has_ra', [True, False])
+    def test_create_if_needed_is_forwarded(self, vault_env, monkeypatch, has_ra):  # noqa: F811  (pytest fixture)
+        self._bootstrap_alice(vault_env)
+        uri = ANOTHER_DB_URI if has_ra else NO_RA_URI    #-- user_init saved an RA for the vault host
+        dbnames = []
+        monkeypatch.setattr(DuckDbStore, 'create_if_needed', classmethod(lambda cls, spec: dbnames.append(spec.kwargs['dbname'])))
+        with CACHE_ONLY():
+            nts = NamedTsStore(logical_name = 'created_db', uri = uri, _replace = True)
+        assert (nts.ra is not None) == has_ra   #-- looked up before the flag is given
+        nts.resource_instance(_create_if_needed = True)
+        assert dbnames == ['another' if has_ra else 'lonely']

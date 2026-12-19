@@ -1800,8 +1800,10 @@ class VaultResourceAccessor(Traitable):
                 raise ValueError(f"{cls.__name__} for {username}@'{resource_dt.name}({where})' not found")
 
         fake_ra                             = VaultResourceAccessor(resource_dt = resource_dt, username = username, resource_uri = resource_uri)
-        fake_ra.login                       = ra.login
-        fake_ra.password                    = ra.password
+        if fake_ra != ra:   #-- else a getter would set what it has just read, which raises on the graph
+            fake_ra.login                   = ra.login
+            fake_ra.password                = ra.password
+
         fake_ra._create_resource_if_needed  = _create_resource_if_needed
         fake_ra._cache                      = _cache
         return fake_ra
@@ -1811,6 +1813,7 @@ class NamedResource(Bundle):
     s_resource_dt: CONCRETE_RESOURCE    = None
     logical_name: str                   = T(T.ID)
     uri: str                            = T()
+    ra: VaultResourceAccessor           = RT(T.STICKY)  // 'None if the vault has no credentials for uri; remembered, so ones added later are not seen'
 
     @classmethod
     def check_integrity(cls, root_class: bool, rc: RC):
@@ -1818,15 +1821,23 @@ class NamedResource(Bundle):
         if not cls.is_bundle_base() and cls.s_resource_dt is None:
             rc.add_error('Must define s_resource_dt')
 
-    def resource_instance(self, _create_if_needed = False):
-        resource_uri = self.uri
+    def ra_get(self) -> VaultResourceAccessor:
         with Traitable.vault_store():
             try:
-                ra = VaultResourceAccessor.retrieve_ra(self.s_resource_dt, resource_uri, _create_resource_if_needed = _create_if_needed)
+                return VaultResourceAccessor.retrieve_ra(self.s_resource_dt, self.uri)
             except ValueError:
-                return self.s_resource_dt.value.instance_from_uri(self.uri, _create_if_needed = _create_if_needed)
-            else:
-                return ra.resource
+                return None
+
+    def resource_instance(self, _create_if_needed = False):
+        ra = self.ra
+        if ra is None:
+            return self.s_resource_dt.value.instance_from_uri(self.uri, _create_if_needed = _create_if_needed)
+
+        if _create_if_needed:   #-- not set to False: a getter's second call would set what it already depends on
+            ra._create_resource_if_needed = True
+
+        with Traitable.vault_store():   #-- ra.resource loads its VaultUser at first use
+            return ra.resource
 
 
 class NamedTsStore(NamedResource):

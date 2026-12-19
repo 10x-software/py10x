@@ -7,7 +7,7 @@ import pytest
 from core_10x.environment_variables import EnvVars
 from core_10x.exec_control import GRAPH_ON
 from core_10x.trait_method_error import TraitMethodError
-from core_10x.traitable import RT, NamedRelDbResource, T, Traitable
+from core_10x.traitable import RT, NamedRelDbResource, T, Traitable, VaultResourceAccessor
 from xxcommon.rdate import RDate
 from xxfin.bbg.bbg_base_md_adapters import BbgMdAdapter
 from xxfin.bbg.ir_swap_quotable_bbg import IRSwapQuotableBbgMdAdapter
@@ -484,6 +484,20 @@ def test_ingest_mkt_data_connects_to_the_source_once(md_db, monkeypatch):
         try:
             missing_quotes, failed = basket.ingest_mkt_data()
             assert (len(missing_quotes), len(failed)) == (1, 0)     #-- both were looked up: SONIA has no record
+            assert len(uris) == 1
+        finally:
+            delete_stored_swaps(pc, 'SOFR', '5Y')
+
+
+def test_ingest_mkt_data_looks_up_source_credentials_once(md_db, monkeypatch):
+    pc          = switch_to_test_source(PRICING_MODE.INGESTING)
+    retrieve_ra = VaultResourceAccessor.retrieve_ra
+    uris        = []
+    monkeypatch.setattr(VaultResourceAccessor, 'retrieve_ra', lambda dt, uri, **kwargs: uris.append(uri) or retrieve_ra(dt, uri, **kwargs))
+    with GRAPH_ON():
+        basket = FinBasket.of(*((SwapQuoteInstrument(mkt_name = mkt_name), 1.) for mkt_name in ('SONIA', 'SOFR')))
+        try:
+            basket.ingest_mkt_data()
             assert len(uris) == 1
         finally:
             delete_stored_swaps(pc, 'SOFR', '5Y')
