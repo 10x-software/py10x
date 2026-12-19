@@ -251,7 +251,7 @@ class TestNamedResourceInstance:
     @pytest.mark.parametrize('has_ra', [True, False])
     def test_create_if_needed_is_forwarded(self, vault_env, monkeypatch, has_ra):  # noqa: F811  (pytest fixture)
         self._bootstrap_alice(vault_env)
-        uri = ANOTHER_DB_URI if has_ra else NO_RA_URI    #-- user_init saved an RA for the vault host
+        uri     = ANOTHER_DB_URI if has_ra else NO_RA_URI    #-- user_init saved an RA for the vault host
         dbnames = []
         monkeypatch.setattr(DuckDbStore, 'create_if_needed', classmethod(lambda cls, spec: dbnames.append(spec.kwargs['dbname'])))
         with CACHE_ONLY():
