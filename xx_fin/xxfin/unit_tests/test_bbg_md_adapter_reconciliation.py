@@ -37,7 +37,12 @@ EXPECTED_MISSING    = {
     ('USD/CAD', date(2025, 5, 30)),
     ('USD/JPY', date(2025, 5, 30)),
 }
-EXPECTED_EXTRAS     = {('2025-10-10', IRSwapQuotable): 2}
+EXPECTED_EXTRAS     = {     #-- XX_DEV quotes the scopes leave out: the 9M deposits and GBP/USD 20Y (BBG has none), SONIA 15Y and 25Y
+    ('2025-05-30', IRCashDepositQuotable):  2,  ## SOFR, SONIA 9M
+    ('2025-10-10', IRCashDepositQuotable):  4,  ## SOFR, SONIA, TONA, CORRA 9M
+    ('2025-10-10', FXForwardQuotable):      1,  ## GBP/USD 20Y
+    ('2025-10-10', IRSwapQuotable):         2,  ## SONIA 15Y, 25Y
+}
 
 
 def bbg_px_last(adapter: type[BbgMdAdapter], quote: float) -> float:

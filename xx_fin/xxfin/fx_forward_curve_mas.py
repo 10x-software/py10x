@@ -6,7 +6,8 @@ class FxForwardCurveMas(TenorBasedQuotablesScope):
     s_data_per_market = {
         'GBP/USD':  {
             FXSpotQuotable:     '0C',   ## presence of the class matters, value is irrelevant
-            FXForwardQuotable:  '1B, 1W, 1M, 3M, 6M, 9M, 12M, 2Y, 5Y, 20Y'
+            # FXForwardQuotable:  '1B, 1W, 1M, 3M, 6M, 9M, 12M, 2Y, 5Y, 20Y'    ## BBG has no 20Y (GBPUSD20Y)
+            FXForwardQuotable:  '1B, 1W, 1M, 3M, 6M, 9M, 12M, 2Y, 5Y, 10Y'
         },
         'EUR/USD':  {
             FXSpotQuotable:     '0C',   ## presence of the class matters, value is irrelevant
