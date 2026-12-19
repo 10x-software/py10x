@@ -867,6 +867,27 @@ def test_anonymous_traitable(monkeypatch):
         _T3(x = X(a = 1), _replace = True).serialize_object()
 
 
+def test_embedded_non_embeddable_value_without_stable_class_id():
+    #-- no default_class_id patch: Y, defined in a function, has no stable class id
+    class Y(Traitable):
+        y: int                  = T(T.ID)
+        x: AnonymousTraitable   = T()
+
+        @classmethod
+        def exists_in_store(cls, id):
+            return False
+
+        @classmethod
+        def load_data(cls, id):
+            return None
+
+    class Z(Y):
+        x: AnonymousTraitable = M(T.EMBEDDED)
+
+    with pytest.raises(TraitMethodError, match = r"test_embedded_non_embeddable_value_without_stable_class_id.<locals>.Y/3 - embedded instance must be 'embeddable'"):
+        Z(y = 2, x = Y(y = 3), _replace = True).serialize_object()
+
+
 class TestSerializeEmbedded:
     class Y(Traitable, embeddable = True):
         y: int = T()

@@ -405,7 +405,8 @@ class nucleus_trait(Trait, data_type = Nucleus, base_class = True):
 
     def serialize(self, value: Nucleus):
         embed = self.flags_on(T.EMBEDDED)
-        return Nucleus.serialize_any(value, embed) if self.value_class_id(value) else value.serialize(embed)
+        #-- not value_class_id: serialize_any finds the class id after checking the value is embeddable, so that error wins
+        return value.serialize(embed) if type(value) is self.data_type else Nucleus.serialize_any(value, embed)
 
     def deserialize(self, serialized_value) -> Nucleus:
         if isinstance(serialized_value, dict) and (value := Nucleus.deserialize_record(serialized_value)):
