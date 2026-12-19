@@ -17,8 +17,7 @@ differed only by class got the same ID and were one object: e.g. one for a `CcyF
 **Decided.** If two values serialize differently, their ID parts differ.
 
 - `nucleus_trait` holds the rule, for the ID and for serialization. `value_class_id` decides when a value has its
-  class: when it isn't of the trait's own class. `to_id` asks it; `serialize` makes the same test but leaves the class
-  id to `Nucleus.serialize_any`, which finds it only once the value is known to be embeddable. It is there, not on
+  class: when it isn't of the trait's own class. `to_id` and `serialize` both ask it. It is there, not on
   `traitable_trait`, for that parity; no non-traitable case is known where it matters.
 - `nucleus_trait.join_class_id` writes `<class id>~<ID>` and escapes `%`, `~` and `^` in the ID, for an ID part and
   for a traitable's reference (`_pack_xref`). Without the escaping, a value of the trait's own class can give a
