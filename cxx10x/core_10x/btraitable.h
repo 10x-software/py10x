@@ -83,7 +83,7 @@ protected:
 public:
     explicit BTraitable(const BTraitableClass* cls, const py::object& id) : m_tid(cls, id) {
         const auto proc = ThreadContext::current_traitable_proc();
-        const auto origin_cache = set_origin_cache(cls->is_default_cache() ? proc->default_cache() : proc->cache());
+        const auto origin_cache = set_origin_cache(cls->is_global_cache() ? proc->global_cache() : proc->cache());
         if (m_tid.is_valid()) {
             //-- lazy reference, must exist in store unless exists in memory
             if (const auto existing_cache = origin_cache->find_origin_cache(m_tid))

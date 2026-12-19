@@ -114,7 +114,7 @@ public:
     static XCache* default_cache() {
         auto &context = current_context();
         if (!context.m_default_cache) {
-            context.m_default_cache = new XCache();
+            context.m_default_cache = new XCache(GlobalCache::process());
             free_at_thread_end();
         }
         return context.m_default_cache;

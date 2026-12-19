@@ -118,9 +118,36 @@ void BTraitable::take_place(BTraitable* holder, const BTrait* trait, const bool 
     set_holder(holder, trait);
 }
 
-py::object BTraitable::lazy_load_if_needed() {
-    const auto flags = lazy_load_flags();
+namespace {
+    //-- An object of a shared cache (the global one) is loaded by one thread, and the others wait for it: a load runs
+    //-- Python, so another thread would otherwise read the object half-loaded. In a cache that isn't shared it does nothing.
+    class SharedLoad {
+        ProcLock    m_lock;
+        XCache*     m_cache;
+        const TID&  m_tid;
 
+    public:
+        SharedLoad(XCache* cache, const TID& tid) : m_lock(cache->mutex()), m_cache(cache->mutex() ? cache : nullptr), m_tid(tid) {}
+
+        void mark() const       { if (m_cache) m_cache->set_lazy_load_flags(m_tid, XCache::LOADING); }
+
+        ~SharedLoad() {
+            try {
+                if (const auto oc = m_cache ? m_cache->find_object_cache(m_tid) : nullptr)
+                    oc->clear_lazy_load_flags(XCache::LOADING);
+            } catch (...) {}    //-- nothing may leave a destructor
+        }
+    };
+}
+
+py::object BTraitable::lazy_load_if_needed() {
+    auto flags = lazy_load_flags();
+
+    if (!(flags & (XCache::LOAD_REQUIRED | XCache::LOADING)))
+        return py::none();
+
+    const SharedLoad load(origin_cache(), m_tid);
+    flags = lazy_load_flags() & ~XCache::LOADING;   //-- again: another thread may have loaded it while this one waited
     if (!(flags & XCache::LOAD_REQUIRED))
         return py::none();
 
@@ -131,6 +158,7 @@ py::object BTraitable::lazy_load_if_needed() {
     const auto debug = flags & ThreadContext::current_traitable_proc()->flags() & BTraitableProcessor::DEBUG;
     auto use = BTraitableProcessor::Use(BTraitableProcessor::create_with_cache(origin_cache(), debug), true);
     clear_lazy_load_flags(flags);
+    load.mark();
     const auto serialized_data = _reload(flags & XCache::LOAD_REV_ONLY);
     set_lazy_load_flags(flags & BTraitableProcessor::DEBUG); // -- only keep the debug flag, if set
 
@@ -267,6 +295,11 @@ bool BTraitable::id_exists() {
 bool BTraitable::accept_existing(const py::dict& trait_values, const bool ignore_unknown_traits) {
     if (const auto cls = my_class(); !cls->is_id_endogenous())
         return false;
+
+    //-- in the origin cache, as initialize(): for an object of a global class it isn't the current one
+    std::optional<BTraitableProcessor::Use> in_origin_cache;
+    if (const auto current = ThreadContext::current_traitable_proc(); !origin_cache_is(current->cache()))
+        in_origin_cache.emplace(BTraitableProcessor::create_with_cache(origin_cache(), current->flags()), true);
 
     if (BRC rc(set_values(trait_values, ignore_unknown_traits)); !rc)
         throw py::value_error(py::str(rc.error()));
@@ -553,7 +586,19 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     const auto py_obj = cls->from_id(id);
     const auto rev = cls->get_field(serialized_data, BNucleus::REVISION_TAG());
     const auto obj = py_obj.cast<BTraitable*>();
+
+    //-- an object of a global class is loaded into the global cache, as a lazy load does it, whatever the current scope is
+    std::optional<SharedLoad> load;
+    std::optional<BTraitableProcessor::Use> in_origin_cache;
+    if (cls->is_global_cache()) {
+        const auto origin_cache = obj->origin_cache();
+        load.emplace(origin_cache, obj->tid());
+        in_origin_cache.emplace(BTraitableProcessor::create_with_cache(origin_cache, ThreadContext::current_traitable_proc()->flags()), true);
+    }
+
     obj->clear_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST);
+    if (load)
+        load->mark();
     obj->deserialize_traits(serialized_data);
     obj->set_revision(rev);
 

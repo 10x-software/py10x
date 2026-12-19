@@ -1,4 +1,7 @@
-"""Threads in one processor: share() / get_shared(), its lock, the Guard and the per-thread default cache (docs/threads)."""
+"""Threads in one processor: share() / get_shared(), its lock, the Guard and the per-thread default cache (docs/threads).
+
+At the end, the global cache, which every thread shares (docs/global_cache_plan.md).
+"""
 import threading
 import time
 from collections import Counter
@@ -8,6 +11,7 @@ import pytest
 from core_10x.exec_control import BTP, GRAPH_ON, UPWARD_DEPS_OFF, BtpSharingError
 from core_10x.traitable import RT, T, Traitable
 from core_10x.traitable_id import ID
+from core_10x.xnone import XNone
 
 TIMEOUT = 10    #-- every join() has one: a deadlock fails the test instead of hanging it
 CALLS   = Counter()
@@ -82,6 +86,24 @@ class Stored(Traitable):
         return super().load_data(id)
 
 
+class StoredGlobal(Stored, global_cache = True): ...
+
+
+class Global(Traitable, global_cache = True):
+    name: str   = RT(T.ID)
+    x: int      = RT()
+
+
+class Busy(Traitable):
+    name: str   = RT(T.ID)
+    value: int  = RT()
+
+    def value_get(self) -> int:
+        BUSY_INSIDE.set()
+        assert GLOBAL_READ.wait(TIMEOUT)    #-- keeps the graph's lock until the other thread has read its global object
+        return 1
+
+
 class Tracked:
     def __del__(self):
         RELEASED.set()
@@ -99,6 +121,8 @@ BLOCK_OPEN  = threading.Event()
 BLOCK_ORDER = []
 LOAD_INSIDE = threading.Event()
 RELEASED    = threading.Event()
+BUSY_INSIDE = threading.Event()
+GLOBAL_READ = threading.Event()
 
 
 def run_in_threads(*fs) -> list:
@@ -329,3 +353,75 @@ def test_a_threads_default_cache_is_freed_when_it_ends():
 
     assert run_in_thread(hold) is False
     assert RELEASED.is_set()
+
+
+def test_a_global_object_is_usable_in_every_thread():
+    mine = Global(name = 'mine', x = 7, _replace = True)
+    assert run_in_thread(lambda: mine.x) == 7
+
+    theirs = run_in_thread(lambda: Global(name = 'theirs', x = 8, _replace = True))
+    assert theirs.x == 8    #-- its thread has ended, with its default cache
+
+    mine.x = 9      #-- set after it was made: in this thread's default cache
+    assert run_in_thread(lambda: mine.x) == 7
+    assert mine.x == 9
+
+
+def test_two_threads_load_a_global_object_once(ts_instance, request):
+    name = request.node.name
+    with ts_instance:
+        with BTP.create_root():
+            StoredGlobal(name = name, price = 5, _update = True).save().throw()
+
+        CALLS[name] = 0
+        LOAD_INSIDE.clear()
+
+        def read_first():
+            return StoredGlobal(name = name).price
+
+        def read_second():
+            assert LOAD_INSIDE.wait(TIMEOUT)
+            return StoredGlobal(name = name).price     #-- not the default: it waits for the load
+
+        assert run_in_threads(read_first, read_second) == [5, 5]
+
+    assert CALLS[name] == 1
+
+
+def test_a_shared_graph_does_not_hold_off_a_thread_that_reads_a_global_object():
+    graph = GRAPH_ON(share = 'test_threads.busy')
+    with graph:
+        busy = Busy(name = 'busy')
+
+    free = Global(name = 'free', x = 3, _replace = True)
+
+    def compute():
+        with BTP.get_shared('test_threads.busy'):
+            return busy.value
+
+    def read_global():
+        assert BUSY_INSIDE.wait(TIMEOUT)
+        value = free.x      #-- with one mutex for all that is below the global cache, it would wait for the getter: a deadlock
+        GLOBAL_READ.set()
+        return value
+
+    assert run_in_threads(compute, read_global) == [1, 3]
+
+
+def test_a_thread_in_a_shared_root_makes_the_roots_global_objects():
+    root = BTP.create_root()
+    root.share('test_threads.root')
+
+    def make():
+        with BTP.get_shared('test_threads.root'):
+            return Global(name = 'in root', x = 5, _replace = True)
+
+    made = run_in_thread(make)
+    with root:
+        assert made.x == 5
+        assert run_in_thread(lambda: Global(name = 'in root').x) is XNone   #-- a thread started inside a root is not in it
+
+    with pytest.raises(RuntimeError, match = 'origin cache is not reachable'):
+        _ = made.x
+
+    BTP.unshare('test_threads.root')

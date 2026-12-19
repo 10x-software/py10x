@@ -1205,9 +1205,9 @@ def test_eval_once_under_create_root():
             assert 'Trying to modify EVAL_ONCE trait' in str(e)
 
 
-def test_default_cache_traitable():
-    """default_cache=True: identity lives on default_cache; later writes use the current cache."""
-    class G(Traitable, default_cache=True):
+def test_global_cache_traitable():
+    """global_cache=True: identity lives on the global cache; later writes use the current cache."""
+    class G(Traitable, global_cache=True):
         x: int = RT(T.ID)
         v: int = RT()
 
@@ -1215,38 +1215,42 @@ def test_default_cache_traitable():
         x: int = RT(T.ID)
         v: int = RT()
 
-    assert G.s_default_cache
-    assert G.s_bclass.is_default_cache()
-    assert not L.s_default_cache
+    assert G.s_global_cache
+    assert G.s_bclass.is_global_cache()
+    assert not L.s_global_cache
 
     class G2(G):
         pass
-    assert G2.s_default_cache
+    assert G2.s_global_cache
 
     G(x=1, v=10, _replace=True)
     L(x=1, v=10, _replace=True)
 
     default_cache = BTP.current().cache()
+    global_cache = BTP.current().global_cache()
     assert BTP.current().default_cache() is default_cache
+    assert global_cache is not default_cache
 
     with BTP.create(-1, -1, -1, use_parent_cache=False, use_default_cache=False):
         child = BTP.current().cache()
         assert child is not default_cache
         assert BTP.current().default_cache() is default_cache
+        assert BTP.current().global_cache() is global_cache
 
-        assert G(x=1).v == 10  # loaded from default_cache
+        assert G(x=1).v == 10  # read from the global cache
         G(x=1).v = 11          # isolated to current cache
-        G(x=2, v=20, _replace=True)  # initialize runs on origin (default_cache)
+        G(x=2, v=20, _replace=True)  # initialize runs on origin (the global cache)
         L(x=2, v=20, _replace=True)
 
     assert G(x=1).v == 10
-    assert G(x=2).v == 20  # init kwargs landed on default_cache
+    assert G(x=2).v == 20  # init kwargs landed on the global cache
     assert L(x=2).v is XNone
 
     with BTP.create_root() as root:
         assert root.cache() is not default_cache
         assert root.default_cache() is root.cache()
         assert root.default_cache() is not default_cache
+        assert root.global_cache() is not global_cache
 
         G(x=1, v=99, _replace=True)
         assert G(x=1).v == 99
@@ -1787,7 +1791,7 @@ if __name__ == '__main__':
     test_export_interactive_invalidation()
     test_eval_once_uses_origin_cache_under_graph()
     test_eval_once_under_create_root()
-    test_default_cache_traitable()
+    test_global_cache_traitable()
     test_existing_composite_id()
     test_trait_method_error()
     test_deserialize_wrong_class()

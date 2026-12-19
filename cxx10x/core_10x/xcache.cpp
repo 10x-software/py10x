@@ -14,14 +14,42 @@
 
 std::uint64_t XCache::s_next_generation = 0;
 
-XCache::XCache(XCache* parent)
+XCache::XCache(XCache* parent, const bool global)
     : m_parent(parent)
-    , m_root(parent ? parent->m_root : this)
+    , m_root(parent && !parent->m_global ? parent->m_root : this)   //-- or one graph shared between threads would lock every thread
     , m_generation(++s_next_generation)
+    , m_global(global)
 {}
 
 XCache* XCache::default_cache() {
     return ThreadContext::default_cache();
+}
+
+GlobalCache* GlobalCache::process() {
+    static const auto cache = [] {
+        const auto global = new GlobalCache();
+        global->share();
+        return global;
+    }();
+    return cache;
+}
+
+//-- In place: a cache below it, or a processor, keeps a valid pointer, and the new generation makes its objects unusable.
+template <typename Cache, typename... Args>
+void XCache::rebuild(Cache* cache, Args... args) {
+    const auto mutex = cache->m_mutex;      //-- a shared tree stays shared
+    cache->~Cache();
+    new (cache) Cache(args...);
+    cache->m_mutex = mutex;
+}
+
+void XCache::clear() {
+    const auto cache = default_cache();
+    rebuild(cache, cache->m_parent);
+
+    const auto global = GlobalCache::process();
+    const ProcLock lock(global->mutex());   //-- another thread may be loading an object into it
+    rebuild(global);
 }
 
 //-- The nearest cache that has an entry for the object, searching upward from this one. An entry that is still to load is
@@ -146,7 +174,7 @@ void XCache::_export_invalidation(const TID &tid, ObjectCache* dst_oc, const BTr
 }
 
 void XCache::export_nodes() const {
-    if (!m_parent)
+    if (!m_parent || m_parent->m_global)
         throw py::value_error("Cannot export_nodes from a root cache (no parent)");
 
     auto dst_node_type = m_parent->default_node_type();

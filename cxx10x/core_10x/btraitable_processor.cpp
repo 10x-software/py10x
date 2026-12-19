@@ -23,6 +23,7 @@ std::unordered_map<std::string, py::object>*    BTraitableProcessor::s_shared = 
 BTraitableProcessor::~BTraitableProcessor() {
     if (m_own_cache)
         delete m_cache;
+    delete m_own_global_cache;      //-- after the cache below it
 }
 
 BTraitableProcessor* BTraitableProcessor::create_default() {
@@ -546,11 +547,12 @@ BTraitableProcessor* BTraitableProcessor::create_raw(const unsigned int flags) {
 }
 
 BTraitableProcessor* BTraitableProcessor::create_root() {
-    // create a processor with no parent cache
+    //-- a processor with nothing of the current scope above its cache: only a global cache of its own
     const auto parent = current();
     const auto flags = parent->flags();
     const auto proc = create_raw(flags);
-    const auto cache = new XCache();
+    proc->m_own_global_cache = new GlobalCache();
+    const auto cache = new XCache(proc->m_own_global_cache);
     if (flags & ON_GRAPH)
         cache->set_default_node_type(NODE_TYPE::BASIC_GRAPH);
     proc->use_own_cache(cache);
@@ -619,6 +621,10 @@ BTraitableProcessor* BTraitableProcessor::current() {
 
 XCache* BTraitableProcessor::default_cache() const {
     return m_default_cache ? m_default_cache : XCache::default_cache();
+}
+
+XCache* BTraitableProcessor::global_cache() const {
+    return default_cache()->parent();
 }
 
 BTraitableProcessor::Use::Use(BTraitableProcessor *proc, bool temp) : m_temp(temp) {

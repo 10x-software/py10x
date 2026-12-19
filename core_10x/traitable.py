@@ -470,7 +470,7 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
     s_embeddable                                            = False
     s_scenario_result                                       = False  #-- True for ScenarioResult and its subclasses
     s_custom_collection                                     = False
-    s_default_cache                                         = False  #-- if True, instances are created/loaded on the processor's default_cache; later writes use the current cache
+    s_global_cache                                          = False  #-- if True, instances are created/loaded on the global cache, for every scope and thread; later writes use the current cache
     s_history_class                                         = XNone  #-- will be set in __init__subclass__ for storable traitables unless keep_history = False. affects storage only.
     s_history_base                                          = None  #-- the history-class-builder root for `cls`; subclasses (e.g. Bundle) may override (-> BundleHistory).
     s_immutable                                             = (
@@ -486,7 +486,7 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
         root_class = False,  #-- the class is a 'root' with no intent to instantiate - skip irrelevant checks!
         embeddable: bool = None,  #-- if instances of cls may be embedded in other traitables
         custom_collection: bool = None,  #-- if instance(s) of cls may work with a specific collection
-        default_cache: bool = None,  #-- if True, instances are created/loaded on the processor's default_cache
+        global_cache: bool = None,  #-- if True, instances are created/loaded on the global cache
         keep_history: bool = None,  #-- if revisions are kept in store
         immutable: bool = None,  #-- if instances in store are immutable
         cxx_mixins: tuple = (),  #-- pybind exposed c++ classes to check for getter implementations
@@ -500,8 +500,8 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
         if custom_collection is not None:
             cls.s_custom_collection = custom_collection
 
-        if default_cache is not None:
-            cls.s_default_cache = default_cache
+        if global_cache is not None:
+            cls.s_global_cache = global_cache
 
         if cxx_mixins:
             cls.s_cxx_mixins = (*cls.s_cxx_mixins, *cxx_mixins)
@@ -630,7 +630,7 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
         # return [ obj for id in ids if(obj := cls.existing_instance_by_id(_id = id, _collection_name = _coll_name, _throw = False)) ]
         ids_in_store            = cls.load_ids(query = query, _coll_name = _coll_name, _at_most = _at_most, _order = _order)
         proc                    = BTraitableProcessor.current()
-        cache                   = proc.default_cache() if cls.s_default_cache else proc.cache()
+        cache                   = proc.global_cache() if cls.s_global_cache else proc.cache()
         ids_in_memory           = cache.object_ids_by_class(cls.s_bclass)
         ids_sought_from_memory  = {id for id in ids_in_memory if query.eval(cls(_id = id))}
         id_sought_from_store    = {id for id in ids_in_store if id not in ids_in_memory}  # --exclulde matches from store that are no longer matching in-memory
@@ -1670,7 +1670,7 @@ Bundle.s_history_base = BundleHistory
 #=======================================================================================================================
 
 
-class VaultUser(Traitable):
+class VaultUser(Traitable, global_cache = True):
     user_id: str                    = T(T.ID) // 'OS login'
     suspended: bool                 = T(False)
 

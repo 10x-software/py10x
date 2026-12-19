@@ -621,10 +621,10 @@ def test_debug_load_needs_both_modes(created_in_debug, loaded_in_debug):
         assert load_calls == ({'1': 1, '2': 1} if created_in_debug and loaded_in_debug else {'1': 1})
 
 
-def test_default_cache_traitable():
-    """default_cache=True: identity / init kwargs on default_cache; later writes use the current cache."""
+def test_global_cache_traitable():
+    """global_cache=True: identity / init kwargs on the global cache; later writes use the current cache."""
 
-    class G(Traitable, default_cache = True):
+    class G(Traitable, global_cache = True):
         x: int = RT(T.ID)
         v: int = RT()
 
@@ -632,24 +632,27 @@ def test_default_cache_traitable():
         x: int = RT(T.ID)
         v: int = RT()
 
-    assert G.s_default_cache
-    assert G.s_bclass.is_default_cache()
-    assert not L.s_default_cache
+    assert G.s_global_cache
+    assert G.s_bclass.is_global_cache()
+    assert not L.s_global_cache
 
     class G2(G):
         pass
 
-    assert G2.s_default_cache
+    assert G2.s_global_cache
 
     G(x = 1, v = 10, _replace = True)
     L(x = 1, v = 10, _replace = True)
 
-    default_cache = BTP.current().cache()
+    default_cache   = BTP.current().cache()
+    global_cache    = BTP.current().global_cache()
     assert BTP.current().default_cache() is default_cache
+    assert global_cache is not default_cache
 
     with BTP.create(-1, -1, -1, use_parent_cache = False, use_default_cache = False):
         assert BTP.current().cache() is not default_cache
         assert BTP.current().default_cache() is default_cache
+        assert BTP.current().global_cache() is global_cache
 
         assert G(x = 1).v == 10
         G(x = 1).v = 11
@@ -663,6 +666,7 @@ def test_default_cache_traitable():
     with BTP.create_root() as root:
         assert root.cache() is not default_cache
         assert root.default_cache() is root.cache()
+        assert root.global_cache() is not global_cache
 
         G(x = 1, v = 99, _replace = True)
         assert G(x = 1).v == 99

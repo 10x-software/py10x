@@ -42,6 +42,7 @@ public:
 };
 
 class XCache;
+class GlobalCache;
 
 //-- waits for the mutex with the GIL released: its owner may need the GIL to finish its getter (docs/threads)
 inline void lock_releasing_gil(std::recursive_mutex* mutex) {
@@ -91,6 +92,7 @@ protected:
 
     XCache*     m_cache;
     XCache*     m_default_cache = nullptr;
+    GlobalCache* m_own_global_cache = nullptr;      //-- a root's: above its default cache, freed with it
     ExecStack   m_stack;
     unsigned    m_flags;
     bool        m_own_cache = false;
@@ -143,6 +145,7 @@ public:
 
     [[nodiscard]] XCache*   default_cache() const;
     [[nodiscard]] XCache*   own_default_cache() const       { return m_default_cache; }
+    [[nodiscard]] XCache*   global_cache() const;       //-- above the default cache: the process one, or a root's own
 
     [[nodiscard]] bool      is_empty_object_allowed() const { return m_flags & EMPTY_OBJ_ALLOWED; }
     void                    allow_empty_objects(bool flag)  { flag ? m_flags |= EMPTY_OBJ_ALLOWED : m_flags &= ~EMPTY_OBJ_ALLOWED; }

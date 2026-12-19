@@ -1658,9 +1658,35 @@ Inside a Scenario, a `ScenarioResult` created outside is read and written in its
 
 Inside a Scenario only a `ScenarioResult` may be saved. `save()` of any other object returns a failed `RC`, so a what-if value cannot reach the store.
 
+### Global Objects — Reference Data for Every Scope and Thread
+
+An object belongs to the scope it was first made in, and can't be used after that scope ends. For reference data such as a currency or a calendar, which is the same everywhere, mark the class `global_cache = True`: its objects are made and loaded on the **global cache**, which is above every scope of every thread.
+
+```python
+from core_10x.exec_control import GRAPH_ON
+from core_10x.traitable import Traitable, RT, T
+
+class Currency(Traitable, global_cache=True):
+    code:   str = RT(T.ID)
+    digits: int = RT()
+
+with GRAPH_ON():
+    usd = Currency(code='USD', digits=2, _replace=True)   # made inside a graph, on the global cache
+    usd.digits = 4                                        # set later: in the graph only
+
+assert usd.digits == 2                                    # usable after the graph, with what it was made with
+```
+
+- What an object is created or loaded with is on the global cache, for every thread. What is set or computed afterwards is in the scope that did it, as for any object: off-graph, that is the default cache of the current thread.
+- No scope is the global cache, so such an object is always used below its own scope, off-graph as in a graph: `is_set()` tells what was set in the current scope, not what the object was made or loaded with, and `evict_from_cache()` is refused.
+- An object is loaded from the store once per process, by the first thread that needs it; the others wait for it. So a class is global only if all the threads use one store for it, and if nobody minds that its objects stay in memory.
+- A subclass of a global class is global.
+- What a global object refers to in the store is loaded with it, on the global cache, whatever its class. A value given to it at creation, or set on it later, must not be an object of a graph or a scenario: reading it after that scope ends raises `origin cache is not reachable`.
+- `BTP.create_root()`, and so `AsOfContext`, has a global cache of its own: inside it a global object is made or loaded anew, and ends with it.
+
 ### Scopes in Threads, Generators and Async Code
 
-Execution-control blocks (`GRAPH_ON`, `GRAPH_OFF`, `DEBUG_ON`, `CONVERT_VALUES_ON`, `INTERACTIVE`, …) and `Scenario` are scopes on a stack that belongs to the current **thread**. A new thread starts with a default processor and a default cache of its own, without the scopes of the thread that started it. An object made in another thread can't be used there: it raises `origin cache is not reachable`.
+Execution-control blocks (`GRAPH_ON`, `GRAPH_OFF`, `DEBUG_ON`, `CONVERT_VALUES_ON`, `INTERACTIVE`, …) and `Scenario` are scopes on a stack that belongs to the current **thread**. A new thread starts with a default processor and a default cache of its own, without the scopes of the thread that started it. An object made in another thread can't be used there: it raises `origin cache is not reachable`. An object of a [global class](#global-objects--reference-data-for-every-scope-and-thread) can.
 
 To work in one graph from several threads, create its processor with `share` and enter it in the other threads with `BTP.get_shared()`:
 

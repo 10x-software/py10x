@@ -204,9 +204,10 @@ protected:
     static std::uint64_t    s_next_generation;
 
     XCache*         m_parent = nullptr;
-    XCache*         m_root;                         //-- the top of its tree: itself if it has no parent
+    XCache*         m_root;                         //-- the top of its tree: itself if it has no parent, or if its parent is a global cache
     std::recursive_mutex*   m_mutex = nullptr;      //-- the root's only: one for the whole tree, set by share() (docs/threads)
     const std::uint64_t m_generation;
+    const bool      m_global;                       //-- a GlobalCache
     IDsByClass      m_ids_by_class;
     Data            m_data;
     TmpData         m_tmp_data;
@@ -254,12 +255,18 @@ protected:
     void _export_invalidation(const TID &tid, ObjectCache* dst_oc, const BTrait* trait) const;
     void _export_invalidation(const TID &tid, ObjectCache* dst_oc, const BTrait* trait, const py::args& args) const;
 
+    XCache(XCache* parent, bool global);
+
+    template <typename Cache, typename... Args>
+    static void rebuild(Cache* cache, Args... args);
+
 public:
     // lazy load flags flags
     static constexpr unsigned   LOAD_REQUIRED                = 64;
     static constexpr unsigned   MUST_EXIST_IN_STORE          = 128;
     static constexpr unsigned   LOAD_REV_ONLY                = 256;
     static constexpr unsigned   REPLACE_EXISTING             = 512;
+    static constexpr unsigned   LOADING                      = 1024;    //-- in a shared cache: being loaded by one thread, the others wait
     static constexpr unsigned   LOAD_REQUIRED_MUST_EXIST     = LOAD_REQUIRED|MUST_EXIST_IN_STORE;
     [[nodiscard]] unsigned lazy_load_flags(const TID& tid) const {
         if (!tid.is_valid())
@@ -283,22 +290,18 @@ public:
         _find_or_create_object_cache(tid)->clear_lazy_load_flags(lazy_load_flags);
     }
 
-    static void clear() {
-        const auto cache = default_cache();
-        const auto mutex = cache->m_mutex;      //-- a shared tree stays shared
-        cache->~XCache();
-        new (cache) XCache();
-        cache->m_mutex = mutex;
-    }
+    static void clear();                    //-- this thread's default cache and the process global cache
 
     static XCache*  default_cache();        //-- one per thread, kept in ThreadContext
+
+    [[nodiscard]] XCache* parent() const                { return m_parent; }
 
     [[nodiscard]] std::recursive_mutex* mutex() const   { return m_root->m_mutex; }
     void share()                                        { if (!m_root->m_mutex) m_root->m_mutex = new std::recursive_mutex(); }    //-- never freed: after unshare() a thread may still be inside
 
     XCache(const XCache&) = delete;     //-- owns its ObjectCaches; pybind would otherwise instantiate a copy for XCache*
     XCache& operator=(const XCache&) = delete;
-    explicit XCache(XCache* parent = nullptr);
+    explicit XCache(XCache* parent = nullptr) : XCache(parent, false) {}
     ~XCache() {
         for (auto &oc: m_data | std::views::values) delete oc;
         for (auto &oc: m_tmp_data | std::views::values) delete oc;
@@ -507,4 +510,14 @@ public:
         return node->value();
     }
 
+};
+
+//-- The top of a cache tree: where the objects of global_cache classes are made and loaded (docs/global_cache_plan.md).
+//-- The process one is above every thread's default cache, so it is shared from the start, with a mutex of its own: each
+//-- cache right below a global cache is the root of its own tree. A create_root() has its own, with one tree below it.
+class PY10X_API GlobalCache : public XCache {
+public:
+    GlobalCache() : XCache(nullptr, true) {}
+
+    static GlobalCache* process();      //-- created on first use, never freed
 };
