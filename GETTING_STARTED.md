@@ -2257,34 +2257,24 @@ with RelDb.instance_from_uri(analytics_db_uri) as db:
     ...
 ```
 
+Each outermost `with` block connects anew. Blocks on the same URI can be nested: the inner ones use the outer one's connection, so wrap a run of many short reads in one `with` to connect once. `insert()` must stay outside all of them. On DuckDB, read a streamed result (`to_pyarrow_batches()`) to the end before the next query, in a nested block too: that query silently cuts it off.
+
+If the reads are spread over code that opens its own `with` blocks, or over several databases, wrap the run in `with RelDb.batch():`. It opens nothing itself; each connection opened inside it stays open until the batch ends.
+
 ### RelDb with Vault credentials
 
-`RelDb` participates in the same vault credential system as `TsStore`.  There are two patterns:
+`RelDb.instance_from_uri` does not use the vault: it connects with the credentials it is given, in the URI or as `username` and `password`.
 
-**Direct URI** — `instance_from_uri` resolves vault credentials automatically if they are registered:
-
-```python
-from core_10x.rel_db import RelDb
-
-with RelDb.instance_from_uri(analytics_db_uri) as db:
-    tbl = db.query('prices')
-```
-
-**Named resource** — store the URI once in the main store, then open it by logical name with no URI in application code:
+To connect with credentials from the vault, use a **named resource**: store the URI once in the main store, then open it by logical name with no URI in application code. `resource_instance()` looks up your credentials for that URI in the vault (`XX_MAIN_VAULT_URI` must be set); if none are registered, it uses the URI as it is.
 
 ```python
-from core_10x.traitable import NamedResource
-from core_10x.concrete_resource import CONCRETE_RESOURCE
-
+from core_10x.traitable import NamedRelDbResource
 
 # One-time setup — saved to the main store (XX_MAIN_TS_STORE_URI).
-class NamedRelDb(NamedResource):
-    s_resource_dt = CONCRETE_RESOURCE.REL_DB
+NamedRelDbResource.new_or_replace(logical_name='analytics-db', uri=analytics_db_uri).save()
 
-NamedRelDb.new_or_replace(logical_name='analytics-db', uri=analytics_db_uri)
-
-# At runtime — vault credentials are resolved transparently when configured.
-with NamedRelDb.existing_instance(logical_name='analytics-db').resource_instance() as db:
+# At runtime — connects with your credentials from the vault, if registered.
+with NamedRelDbResource.existing_instance(logical_name='analytics-db').resource_instance() as db:
     tbl = db.query('prices', _throw=False)
 ```
 
@@ -2958,28 +2948,23 @@ with stub_log_module_logger(LOG.VERBOSE.value) as stub:
 
 `py10x-core` includes a built-in credential vault so that database passwords and other secrets never appear in source code or environment variables.  The vault works with **all `Resource` types** — `TsStore` (MongoDB, PostgreSQL, DuckDB, …), `RelDb` (any ibis-supported database), and any custom `Resource` subclass.
 
-There are two user-facing patterns for connecting to resources:
+There are two user-facing patterns for connecting with credentials from the vault:
 
-**Pattern 1 — direct URI** (simplest; good for dev or when the URI is already an environment variable):
+**Pattern 1 — direct URI, `TsStore` only** (simplest; good for dev or when the URI is already an environment variable):
 
 ```python
-from infra_10x.mongodb_store import MongoStore
-from core_10x.rel_db import RelDb
+from core_10x.traitable import Traitable
 
-# TsStore
-with MongoStore.instance_from_uri('mongodb://localhost/authenticated') as store:
-    ...
-
-# RelDb
-with RelDb.instance_from_uri(analytics_db_uri) as db:
+with Traitable.store_from_uri('mongodb://localhost/authenticated') as store:
     ...
 ```
 
-If vault credentials are registered for that URI, they are resolved automatically.
+If the server requires authentication, your credentials for that URI are taken from the vault.
+`instance_from_uri`, whether on a store class or on `RelDb`, never uses the vault: it connects with the credentials it is given.
 
-**Pattern 2 — `NamedResource` + class associations** (recommended for production; no URI in application code):
+**Pattern 2 — `NamedResource` + class associations** (recommended for production; no URI in application code; the pattern for `RelDb`):
 
-Name → URI mappings are persisted as `NamedTsStore` (or a custom `NamedResource` subclass) records in the main store.  `TsClassAssociation` records then map Traitable classes or modules to logical store names.
+Name → URI mappings are persisted as `NamedTsStore` (or another `NamedResource` subclass, e.g. `NamedRelDbResource`) records in the main store.  `TsClassAssociation` records then map Traitable classes or modules to logical store names.
 At runtime, Traitable classes are transparently stored to or loaded from the traitable store as defined in `TsClassAssociation`.
 
 See **[NamedResource and class associations](#namedresource-and-class-associations)** below.
@@ -3010,15 +2995,7 @@ vault_login / vault_password         VaultUser.private_key_encrypted  (scrypt �
 ### `NamedResource` and class associations
 
 `NamedResource` is a `Bundle` that binds a logical name to a resource URI and resolves the live resource instance — with vault credentials when available.  
-`NamedTsStore` is the built-in subclass for `TsStore`; for other resource types subclass `NamedResource` directly:
-
-```python
-from core_10x.traitable import NamedResource
-from core_10x.concrete_resource import CONCRETE_RESOURCE
-
-class NamedRelDb(NamedResource):
-    s_resource_dt = CONCRETE_RESOURCE.REL_DB
-```
+Each resource type has a built-in subclass: `NamedTsStore` for `TsStore`, `NamedRelDbResource` for `RelDb` and `NamedOidc` for `OidcSecret`.
 
 #### One-time setup (persisted in main store)
 ```python
@@ -3061,18 +3038,14 @@ assert EventBase.store() is Traitable.main_store() # does not match any TsClassA
 #### Using `NamedResource` for non-TsStore resources
 
 ```python
-from core_10x.traitable import NamedResource
-from core_10x.concrete_resource import CONCRETE_RESOURCE
-
-class NamedRelDb(NamedResource):
-    s_resource_dt = CONCRETE_RESOURCE.REL_DB
+from core_10x.traitable import NamedRelDbResource
 
 # Save the mapping once to the main store.
-# duckdb_uri is a fixture variable; replace with your real URI in production.
-NamedRelDb.new_or_replace(logical_name='analytics-db', uri=analytics_db_uri).save()
+# analytics_db_uri is a fixture variable; replace with your real URI in production.
+NamedRelDbResource.new_or_replace(logical_name='analytics-db', uri=analytics_db_uri).save()
 
 # At runtime — resolved from the main store; vault credentials applied if configured.
-named = NamedRelDb.existing_instance(logical_name='analytics-db')
+named = NamedRelDbResource.existing_instance(logical_name='analytics-db')
 with named.resource_instance() as db:
     tbl = db.query('prices', _throw=False)
 ```
@@ -3550,9 +3523,16 @@ with CACHE_ONLY():
     basket2.add(fido, 1.0)
     basket2.add(kitty, 2.0)
     pairs = list(basket2.weight)  # [(10.0, 1.0), (5.0, 2.0)]
+
+    # Members with a zero quantity stay, unless pruned
+    basket.add(kitty, -2.0)  # 2.0 - 2.0
+    assert len(list(basket.members_qtys())) == 2
+    assert basket.pruned(1e-9).weight == 10.0  # kitty's weight is not read
 ```
 
 If `bucketizers` are set, each return value above is wrapped in a `{tag: ...}` dict, one entry per bucket.
+
+**Zero quantities.** A member whose quantities add up to zero stays in the basket, and aggregation still evaluates it. `basket.pruned(tol)` returns a new basket, with the same settings and bucketizers, without the members whose `abs(qty)` is at most `tol` (and without the buckets left empty), as at the end of the example above.
 
 ### Basketable — Hierarchical Traversal
 
@@ -3723,7 +3703,7 @@ with CACHE_ONLY():
 
 ### 4. Relational Database
 
-- Prefer `RelDb.instance_from_uri(uri)` for one-off queries and `NamedRelDb` (a `NamedResource` subclass) for production code where the URI should not appear in application code
+- Prefer `RelDb.instance_from_uri(uri)` for one-off queries and `NamedRelDbResource` for production code where the URI should not appear in application code, or where the credentials come from the vault (`instance_from_uri` does not use it)
 - Use `db.query(table)` for lazy ibis expressions; materialize with `.execute()` only when the result is needed
 - Use `db.insert(table, df)` with a Polars `DataFrame` for efficient bulk loads via ADBC
 

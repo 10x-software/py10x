@@ -381,16 +381,21 @@ class Basket(Traitable, embeddable = True):
         return self.raw_set_trait_value(trait, bucketizers)
 
     def add_bucketizers(self, bucketizers: list[Bucketizer], replace = False) -> bool:
+        return self._add_tags_buckets(self.tags_buckets(),bucketizers,replace=replace)
+
+    def _add_tags_buckets(self, tags_buckets:dict, new_bucketizers: list[Bucketizer], replace = False, tol = None) -> bool:
         new_buckets     = {}
         new_bucket      = None
-        use_the_bucket  = (replace or not self.bucketizers) and not bucketizers
+        use_the_bucket  = (replace or not self.bucketizers) and not new_bucketizers
 
-        for tag, bucket in self.tags_buckets():
+        for tag, bucket in tags_buckets:
             if replace:
                 tag = XNone
             for member, qty in bucket.members_qtys():
+                if tol is not None and abs(qty) <= tol:
+                    continue
                 tags = []
-                for bucketizer in bucketizers:
+                for bucketizer in new_bucketizers:
                     b_value = bucketizer.calc_bucketizing_value(member)
                     b_tag   = bucketizer.calc_bucket_tag(b_value)
                     if b_tag is None:
@@ -406,7 +411,7 @@ class Basket(Traitable, embeddable = True):
                             new_buckets[key] = new_bucket = self.new_bucket()
                     new_bucket._insert(member, qty)
 
-        if use_the_bucket:
+        if use_the_bucket and new_bucket is not None:
             self.raw_set_value('the_bucket', new_bucket)
         else:
             self.invalidate_value('the_bucket')
@@ -414,9 +419,9 @@ class Basket(Traitable, embeddable = True):
         self.raw_set_value('all_buckets', new_buckets)
 
         if replace:
-            self.raw_set_value('bucketizers', bucketizers)
+            self.raw_set_value('bucketizers', new_bucketizers)
         else:
-            self.bucketizers.extend(bucketizers)
+            self.bucketizers.extend(new_bucketizers)
         return True
 
     def add_bucketizer(self, bucketizer: Bucketizer) -> bool:
@@ -461,6 +466,21 @@ class Basket(Traitable, embeddable = True):
 
         bucket._insert(obj, qty)
         return True
+
+    def pruned(self, tol: float) -> Basket:
+        """
+        A new basket with the same settings and bucketizers, without the members whose |qty| <= `tol` and the buckets left empty.
+        """
+        basket = self.__class__(
+            bucket_shape                     = self.bucket_shape,
+            base_class                       = self.base_class,
+            subclasses_allowed               = self.subclasses_allowed,
+            reset_members_on_set_bucketizers = self.reset_members_on_set_bucketizers,
+            aggregator_class                 = self.aggregator_class,
+            bucketizers                      = list(self.bucketizers),
+        )
+        basket._add_tags_buckets(self.tags_buckets(),(),tol=tol)
+        return basket
 
     def tags_buckets(self):
         if not self.bucketizers:
