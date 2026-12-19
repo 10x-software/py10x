@@ -290,6 +290,7 @@ def test_anonymous_embedded():
     X.__module__ = 'test_module'
 
     class Y(Traitable):
+        __qualname__ = 'test_anonymous_embedded.Y'
         y:int = T(T.ID)
         x:Traitable = T()
 
@@ -300,6 +301,7 @@ def test_anonymous_embedded():
         @classmethod
         def exists_in_store(cls, id):
             return False
+    Y.__module__ = 'test_module'
 
     class Z(Y):
         __qualname__ = 'test_anonymous_embedded.Z'
@@ -325,7 +327,7 @@ def test_anonymous_embedded():
     try:
         z.serialize_object()
     except TraitMethodError as e:
-        assert "test_anonymous_embedded.<locals>.Y/3 - embedded instance must be 'embeddable'" in str(e)
+        assert "test_anonymous_embedded.Y/3 - embedded instance must be 'embeddable'" in str(e)
     else:
         assert False
 
