@@ -54,8 +54,9 @@ All three were in the kernel before phase 0. They show when an object's origin c
 - **A load that starts outside a read or a write didn't hold the mutex of the object's origin cache** (`XCache::mutex()`).
   `reload()` of a lazy reference in a processor shared between threads: another thread read the object while it was
   loading, and got the trait's default. Now `BTraitable::lazy_load_if_needed` and `deserialize_object` hold the origin
-  cache's mutex for the whole load. A read or a write holds the mutex of its processor's cache. Before phase 1 that is the
-  same one: `mutex()` is kept at `m_root`, the top of a cache's parent chain, and the two caches have the same (see 0d).
+  cache's mutex for the whole load. `lazy_load_if_needed` takes it before it reads `LOAD_REQUIRED`, which is cleared
+  before the values are set: a thread that finds the flag cleared has waited for them, whatever mutex its own processor
+  holds. A trait read is 1 to 2% slower for it on a Debug kernel (2026-12-20).
 - **`load()` / `load_many()` of an object still to load in a cache above** put its values in the current cache and marked
   it loaded above: after the current scope the object was empty, and never loaded again. It happened to any class, when
   the scope above had a reference to the object that wasn't loaded yet, and to every `default_cache` class in a scope
@@ -117,12 +118,13 @@ do the fill for all three.
   current cache for a refresh.
 - **Two writes go to the current cache, not to the origin cache:** `load()` / `load_many()` of an object already loaded
   above, and the extra write `reload()` makes into the current scope. So "in its origin cache, with its mutex held" is
-  right only for an object still to load. As built, `deserialize_object` holds the origin cache's mutex for both: the same
-  one before phase 1, another one once the origin cache can be the global cache.
+  right only for an object still to load. As built, `deserialize_object` holds the origin cache's mutex for both. Before
+  phase 1 that is the current cache's too: `mutex()` is kept at `m_root`, the top of a cache's parent chain, and the two
+  caches have the same. It is another one once the origin cache can be the global cache.
 - **`reload()`'s write into the current scope gets a mutex by going through the function.** Today it has none around it:
   each trait set takes the mutex separately.
-- **The lazy path takes the mutex before it clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill.** With
-  only the fill under it, another thread sees the flag cleared and reads an empty object: the first issue of 0a.
+- **The lazy path takes the mutex before it reads `LOAD_REQUIRED`, and holds it through `load_data` and the fill** (built,
+  0a). With only the fill under it, another thread sees the flag cleared and reads an empty object.
 - **What stays in the callers.** In `lazy_load_if_needed`: the refusal of a lazy reference to a non-storable object, the
   "not found in store" error, and keeping the debug flag. In `_reload`: the revision-only load, and the write into the
   current scope.
@@ -175,13 +177,15 @@ do the fill for all three.
 - **Its own mutex.** The global cache is always shared, so it needs a mutex of its own, taken for creating, loading and
   evicting an object. The rule in `btraitable_processor.h` holds here too: never wait for a mutex while holding the GIL.
   A lazy load runs Python, so two threads can otherwise load the same object at once.
-  - **From the prototype: the mutex isn't enough here.** Phase 0 holds the origin cache's mutex for the whole load, and
-    there it is enough: a read holds the mutex of its processor's cache, which is the same one. Below the global cache it
-    is another one, or none. So a thread that reads through a handle another thread is loading sees `LOAD_REQUIRED`
-    cleared, doesn't wait, and gets a trait's default (checked on the prototype with the mutex and without the mark,
-    2026-12-20). The object is marked while it loads (a lazy-load flag), and a reader that meets the mark waits on the
-    global cache's mutex. A thread that makes its own handle waits anyway: `initialize()` runs under a processor on the
-    global cache.
+  - **A reader waits for a load on the global cache's mutex, with no mark.** Below the global cache a read holds another
+    mutex, or none. The prototype read `LOAD_REQUIRED` before it took the mutex, so a thread reading through a handle
+    that another thread was loading found the flag cleared, didn't wait, and got a trait's default; the prototype marked
+    the object while it loaded. Since phase 0 the mutex is taken before the flag is read, and that is enough: checked on
+    the prototype without the mark, 2026-12-20. Two things follow for phase 1:
+    - Every read of a global object takes the global cache's mutex, and every one of them waits while any global object
+      loads, its store read included.
+    - `lazy_load_flags()` may move an object to the cache above after the mutex was taken. The mutex held must be the
+      one of the cache the object is loaded into: below the global cache they differ.
   - **A `GlobalCache` always has a mutex,** a root's too (item 4). The prototype gave a root's none, as the cache below
     it has one when it is shared. But that one is taken by a read or a write below it; making an object, and `reload()`,
     run under a processor on the global cache itself, and take its mutex.
@@ -245,7 +249,7 @@ do the fill for all three.
 - Nested roots. A root entered twice. A root's shared processor entered from another thread: global objects made there are
   the root's.
 - Two threads asking for the same unloaded global object get one object, loaded once: through a handle each makes, and
-  through one handle made before. The prototype's test has only the first, which passes without the mark.
+  through one handle made before. The prototype's test has only the first.
 - Sharing a processor between two threads doesn't block a third thread that only uses global objects.
 - A value set on a global object in a scope with its own cache isn't seen outside it; a stored value is seen by all threads.
 - A global object that refers to a non-global one, stored and given at creation (open issue 1): what happens, in each scope.

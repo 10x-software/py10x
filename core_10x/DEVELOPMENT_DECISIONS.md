@@ -17,8 +17,8 @@ follows.
 **Decided 2026-12-20, phase 0: prep.** What doesn't need the global cache comes first: the existing issues found while
 prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change. As built:
 
-- Three existing issues are fixed. A load that starts outside a read or a write holds the mutex of the object's origin
-  cache (`XCache::mutex()`). `load()` and `load_many()` load an object that is still to load in its origin cache.
+- Three existing issues are fixed. A load holds the mutex of the object's origin cache (`XCache::mutex()`), taken before
+  `LOAD_REQUIRED` is read. `load()` and `load_many()` load an object that is still to load in its origin cache.
   `existing_instance()` sets the ID values of its lookup in the origin cache.
 - A class parameter `global_cache = True` replaces `default_cache = True`, with no alias. In phase 0 it is the name only:
   the objects stay on the default cache.
@@ -28,8 +28,7 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 
 **Planned in phase 0, not built.** One function fills an object from what the store returned, for the lazy load,
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
-origin cache for an object still to load, the current cache for a refresh. The lazy path takes the mutex before it
-clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill. The revision is set before the traits.
+origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
 
 **Open, to be discussed.** The plan's open issues 2, 3 and 4, and its pending decision 1, have the detail.
 
