@@ -119,14 +119,12 @@ void BTraitable::take_place(BTraitable* holder, const BTrait* trait, const bool 
 }
 
 py::object BTraitable::lazy_load_if_needed() {
+    //-- LOAD_REQUIRED is cleared before the values are set. So the origin cache's mutex is held for the whole load, and taken
+    //-- before the flag is read: a thread that finds it cleared has waited for the values.
+    const ProcLock lock(origin_cache()->mutex());
     const auto flags = lazy_load_flags();
 
     if (!(flags & XCache::LOAD_REQUIRED))
-        return py::none();
-
-    //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
-    const ProcLock lock(origin_cache()->mutex());
-    if (!(lazy_load_flags() & XCache::LOAD_REQUIRED))      //-- again: another thread may have loaded it while this one waited
         return py::none();
 
     if (flags & XCache::MUST_EXIST_IN_STORE && !my_class()->is_storable())
