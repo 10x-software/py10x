@@ -622,7 +622,7 @@ def test_debug_load_needs_both_modes(created_in_debug, loaded_in_debug):
 
 
 def test_global_cache_traitable():
-    """global_cache=True: identity / init kwargs on default_cache; later writes use the current cache."""
+    """global_cache=True: an object is made on the default cache, with what it is created with; a value set afterwards stays in the scope that sets it."""
 
     class G(Traitable, global_cache = True):
         x: int = RT(T.ID)

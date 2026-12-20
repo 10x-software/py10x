@@ -1206,7 +1206,7 @@ def test_eval_once_under_create_root():
 
 
 def test_global_cache_traitable():
-    """global_cache=True: identity lives on default_cache; later writes use the current cache."""
+    """global_cache=True: an object is made on the default cache, with what it is created with; a value set afterwards stays in the scope that sets it."""
     class G(Traitable, global_cache=True):
         x: int = RT(T.ID)
         v: int = RT()

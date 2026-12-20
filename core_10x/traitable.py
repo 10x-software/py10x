@@ -470,7 +470,7 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
     s_embeddable                                            = False
     s_scenario_result                                       = False  #-- True for ScenarioResult and its subclasses
     s_custom_collection                                     = False
-    s_global_cache                                          = False  #-- if True, instances are created/loaded above the scope that asks (for now on the processor's default_cache); later writes use the current cache
+    s_global_cache                                          = False  #-- if True, instances are created and loaded on the processor's default cache, whatever the current scope; a value set afterwards stays in the scope that sets it
     s_history_class                                         = XNone  #-- will be set in __init__subclass__ for storable traitables unless keep_history = False. affects storage only.
     s_history_base                                          = None  #-- the history-class-builder root for `cls`; subclasses (e.g. Bundle) may override (-> BundleHistory).
     s_immutable                                             = (
@@ -486,7 +486,7 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
         root_class = False,  #-- the class is a 'root' with no intent to instantiate - skip irrelevant checks!
         embeddable: bool = None,  #-- if instances of cls may be embedded in other traitables
         custom_collection: bool = None,  #-- if instance(s) of cls may work with a specific collection
-        global_cache: bool = None,  #-- if True, instances are created/loaded above the scope that asks (for now on the processor's default_cache)
+        global_cache: bool = None,  #-- if True, instances are created and loaded on the processor's default cache, whatever the current scope
         keep_history: bool = None,  #-- if revisions are kept in store
         immutable: bool = None,  #-- if instances in store are immutable
         cxx_mixins: tuple = (),  #-- pybind exposed c++ classes to check for getter implementations
