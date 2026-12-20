@@ -124,7 +124,7 @@ py::object BTraitable::lazy_load_if_needed() {
     if (!(flags & XCache::LOAD_REQUIRED))
         return py::none();
 
-    //-- a load may start outside a processor method (reload(), id_trait_values()): the threads of a shared tree wait for it
+    //-- LOAD_REQUIRED is cleared before the values are set: under the mutex no other thread of a shared tree sees the object in between
     const ProcLock lock(origin_cache()->mutex());
     if (!(lazy_load_flags() & XCache::LOAD_REQUIRED))      //-- again: another thread may have loaded it while this one waited
         return py::none();
