@@ -44,6 +44,9 @@ origin cache for an object still to load, the current cache for a refresh. The r
   mutex before those of the caches below, the reverse of the order phase 1 needs (the current processor's mutex first,
   then the global cache's). `evict_from_cache()` then stays refused for them. Ingesting a quote inside a scenario is not
   a use case for it: decided, it is not to be done.
+- The order of the two mutexes in phase 1, and Python code that breaks it: a setter of a global object runs with the
+  global cache's mutex held, and may enter a shared processor. IAP proposes that taking a mutex raises if the thread holds
+  a global cache's mutex and not the one it asks for.
 
 **Decided, phase 1: the global cache.**
 

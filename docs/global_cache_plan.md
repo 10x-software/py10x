@@ -196,6 +196,13 @@ do the fill for all three.
     - Before phase 1 there is nothing to do: the two are the same mutex.
     - No processor on the global cache may be entered explicitly: its own mutex is the global cache's, so there is none to
       take first (pending decision 1).
+    - Python code can still break the order. A setter of a global object runs with the global cache's mutex held:
+      `initialize()` sets under a processor on it. If the setter enters a shared processor (`get_shared`) and reads or
+      loads there, it takes that processor's mutex second. So can `load_data`, or a deserializer, during a load into the
+      global cache.
+    - **Proposed (IAP, 2026-12-20): such a lock fails.** Taking a mutex raises if this thread holds a global cache's mutex
+      and doesn't hold the one it asks for. An error every time, in place of a deadlock some of the time. The kernel
+      then has to know which mutexes a thread holds: a `std::recursive_mutex` doesn't tell.
   - **A `GlobalCache` always has a mutex,** a root's too (item 4). The prototype gave a root's none, as the cache below
     it has one when it is shared. But that one is taken by a read or a write below it; making an object, and `reload()`,
     run under a processor on the global cache itself, and take its mutex.
