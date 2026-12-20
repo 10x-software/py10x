@@ -175,9 +175,13 @@ do the fill for all three.
 - **Its own mutex.** The global cache is always shared, so it needs a mutex of its own, taken for creating, loading and
   evicting an object. The rule in `btraitable_processor.h` holds here too: never wait for a mutex while holding the GIL.
   A lazy load runs Python, so two threads can otherwise load the same object at once.
-  - **From the prototype: the mutex isn't enough.** A read holds the mutex of its processor's cache, which is no longer
-    the global cache's. So a thread read an object that was half loaded and got a trait's default. The object is marked
-    while it loads (a lazy-load flag), and a reader that meets the mark waits on the global cache's mutex.
+  - **From the prototype: the mutex isn't enough here.** Phase 0 holds the origin cache's mutex for the whole load, and
+    there it is enough: a read holds the mutex of its processor's cache, which is the same one. Below the global cache it
+    is another one, or none. So a thread that reads through a handle another thread is loading sees `LOAD_REQUIRED`
+    cleared, doesn't wait, and gets a trait's default (checked on the prototype with the mutex and without the mark,
+    2026-12-20). The object is marked while it loads (a lazy-load flag), and a reader that meets the mark waits on the
+    global cache's mutex. A thread that makes its own handle waits anyway: `initialize()` runs under a processor on the
+    global cache.
   - **A `GlobalCache` always has a mutex,** a root's too (item 4). The prototype gave a root's none, as the cache below
     it has one when it is shared. But that one is taken by a read or a write below it; making an object, and `reload()`,
     run under a processor on the global cache itself, and take its mutex.
@@ -240,7 +244,8 @@ do the fill for all three.
 - Inside a root, a global object is the root's own. After it, the outer one is unchanged, and a handle to the root's raises.
 - Nested roots. A root entered twice. A root's shared processor entered from another thread: global objects made there are
   the root's.
-- Two threads asking for the same unloaded global object get one object, loaded once.
+- Two threads asking for the same unloaded global object get one object, loaded once: through a handle each makes, and
+  through one handle made before. The prototype's test has only the first, which passes without the mark.
 - Sharing a processor between two threads doesn't block a third thread that only uses global objects.
 - A value set on a global object in a scope with its own cache isn't seen outside it; a stored value is seen by all threads.
 - A global object that refers to a non-global one, stored and given at creation (open issue 1): what happens, in each scope.
