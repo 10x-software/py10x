@@ -229,6 +229,8 @@ else:
     assert False, 'EVAL_ONCE trait must not be modified'
 ```
 
+The getter runs in the scope its object lives in, wherever the trait is first read: inside a nested `GRAPH_ON()` or a [`Scenario`](#scenario--named-scopes) it doesn't see a what-if value set there, and an object it creates stays usable after that scope.
+
 A trait marked `T.READ_ONLY` never holds a set value in the scope its object lives in: there its value always comes from its getter, or from its default. `set_value()` and `raw_set_value()` return a failed `RC`; an assignment raises, and so does a constructor that is given a value for it. A stored `T.READ_ONLY` trait is written on save, so a store can search by it, but it is not loaded back: after loading, the value still follows its getter.
 
 A `T.READ_ONLY` trait may still have a setter. The setter is called and can set other traits, the inputs its getter reads, but it cannot store the trait itself: see [Setters Can Propagate Values to Other Traits](#setters-can-propagate-values-to-other-traits).

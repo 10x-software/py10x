@@ -328,13 +328,20 @@ static py::object read_only_rc(BTraitable *obj, const BTrait *trait) {
     return rc();
 }
 
+//-- Set in this scope or in one above. An ID trait keeps its value in every scope: below the object's own, a what-if value
+//-- would part the object from its ID.
+bool BTraitableProcessor::id_trait_is_set(const BTraitable *obj, const BTrait *trait) const {
+    const auto node = cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait, false);
+    return node && node->is_set();
+}
+
 //-- a set writes into this processor's cache: in the object's own scope it would replace the real value, below it is a what-if
 bool BTraitableProcessor::is_read_only_here(const BTraitable *obj, const BTrait *trait) const {
     return trait->flags_on(BTraitFlags::READ_ONLY) && obj->origin_cache_is(cache());
 }
 
 py::object BTraitableProcessor::do_set_trait_value(BTraitable *obj, const BTrait *trait, const py::object& value) {
-    if (trait->flags_on(BTraitFlags::ID) && obj->tid().is_valid() && obj->is_set(trait)) {
+    if (trait->flags_on(BTraitFlags::ID) && obj->tid().is_valid() && id_trait_is_set(obj, trait)) {
         const auto trait_value=get_trait_value(obj, trait);
         const auto trait_type = trait->flags_on(BTraitFlags::FAUX) ? "ID_LIKE" : "ID";
         throw py::value_error(py::str("{}.{} ({}) - cannot change {} trait value from '{}' to '{}'").format(obj->class_name(), trait->name(), trait->data_type(), trait_type, trait_value,value));

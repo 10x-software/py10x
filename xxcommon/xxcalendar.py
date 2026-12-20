@@ -103,7 +103,7 @@ class CalendarAdjustment(Traitable):
     remove_days: list   = T()
 
 
-#-- TODO: _default_cache = True!
+#-- TODO: global_cache = True!
 #class Calendar(Traitable):
 class Calendar(NamedTraitable):
     # name: str               = T(T.ID)

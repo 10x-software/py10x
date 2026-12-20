@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from core_10x.exec_control import BTP, CACHE_ONLY, GRAPH_ON
+from core_10x.scenario import Scenario
 from core_10x.trait_definition import RT, T
 from core_10x.traitable import Traitable
 from core_10x.traitable_id import ID
@@ -100,6 +101,63 @@ def test_eval_once_under_create_root():
         assert X.calls == 2
         with pytest.raises(TypeError, match = 'Trying to modify EVAL_ONCE trait'):
             outer.v = 99
+
+
+@pytest.mark.parametrize('scope', [GRAPH_ON, Scenario], ids = ['graph', 'scenario'])
+def test_eval_once_getter_runs_in_the_objects_scope(scope):
+    """Not in the scope that reads the trait first: it doesn't see that scope's what-if values, and what it makes outlives it."""
+
+    class Part(Traitable):
+        name: str = RT(T.ID)
+
+    class X(Traitable):
+        x: int      = RT(T.ID)
+        base: int   = RT(1)
+        v: int      = RT(T.EVAL_ONCE)
+        part: Part  = RT(T.EVAL_ONCE)
+
+        def v_get(self):
+            return self.base * 10
+
+        def part_get(self):
+            return Part(name = 'made by the getter')
+
+    outer = X(x = 1)
+    with scope():
+        outer.base = 2
+        assert outer.v == 10
+        part = outer.part
+
+        inner       = X(x = 2)  #-- made here: this scope is its own
+        inner.base  = 3
+        assert inner.v == 30
+
+    assert outer.v == 10
+    assert outer.part is part
+    assert part.name == 'made by the getter'
+
+
+def test_eval_once_getter_that_raises_runs_again():
+    class X(Traitable):
+        x: int  = RT(T.ID)
+        v: int  = RT(T.EVAL_ONCE)
+        ready   = False
+
+        def v_get(self):
+            if not type(self).ready:
+                raise RuntimeError('not ready')
+            return 10
+
+    x = X(x = 1)
+    with GRAPH_ON() as graph:
+        with pytest.raises(Exception, match = 'not ready'):
+            _ = x.v
+
+        assert BTP.current() is graph   #-- the getter's own scope is gone
+        X.ready = True
+        assert x.v == 10
+
+    assert x.v == 10
 
 
 def test_deserialize_skips_runtime_keeps_eval_once():

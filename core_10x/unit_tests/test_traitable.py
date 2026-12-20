@@ -621,10 +621,10 @@ def test_debug_load_needs_both_modes(created_in_debug, loaded_in_debug):
         assert load_calls == ({'1': 1, '2': 1} if created_in_debug and loaded_in_debug else {'1': 1})
 
 
-def test_default_cache_traitable():
-    """default_cache=True: identity / init kwargs on default_cache; later writes use the current cache."""
+def test_global_cache_traitable():
+    """global_cache=True: identity / init kwargs on default_cache; later writes use the current cache."""
 
-    class G(Traitable, default_cache = True):
+    class G(Traitable, global_cache = True):
         x: int = RT(T.ID)
         v: int = RT()
 
@@ -632,14 +632,14 @@ def test_default_cache_traitable():
         x: int = RT(T.ID)
         v: int = RT()
 
-    assert G.s_default_cache
-    assert G.s_bclass.is_default_cache()
-    assert not L.s_default_cache
+    assert G.s_global_cache
+    assert G.s_bclass.is_global_cache()
+    assert not L.s_global_cache
 
     class G2(G):
         pass
 
-    assert G2.s_default_cache
+    assert G2.s_global_cache
 
     G(x = 1, v = 10, _replace = True)
     L(x = 1, v = 10, _replace = True)
@@ -679,6 +679,32 @@ def test_default_cache_traitable():
 
     assert G(x = 1).v == 10
     assert L(x = 3).v is XNone
+
+
+def test_existing_instance_of_a_global_cache_class_leaves_nothing_in_the_current_scope():
+    """The ID values of a lookup are set in the cache the object is looked for in. Left in the current one, those of a lookup
+    that found nothing were taken by a later one, made at the same address, for an ID trait it did not give."""
+
+    class G(Traitable, global_cache = True):
+        name: str   = T(T.ID)
+        kind: str   = T(T.ID)
+        v: int      = T()
+
+        def kind_get(self) -> str:
+            return 'usual'
+
+        @classmethod
+        def exists_in_store(cls, id):
+            return id.value == 'two|usual'
+
+        @classmethod
+        def load_data(cls, id):
+            return dict(_id = id.value, _rev = 1, name = 'two', kind = 'usual', v = 5)
+
+    with GRAPH_ON():
+        for _ in range(200):    #-- the address is taken again about every other time
+            assert G.existing_instance(name = 'two', kind = 'unusual', _throw = False) is None
+            assert G.existing_instance(name = 'two').v == 5
 
 
 def test_trait_methods():
@@ -1256,6 +1282,20 @@ def test_id_trait_set():
     with pytest.raises(ValueError, match = r"test_id_trait_set.<locals>.X.x \(<class 'int'>\) - cannot change ID trait value from '1' to '1'"):
         x.x = 1
     assert x.x == 1
+
+
+def test_an_id_trait_cannot_be_changed_below_its_objects_scope():
+    class X(Traitable):
+        x: int = RT(T.ID)
+        v: int = RT()
+
+    x = X(x = 1)
+    with GRAPH_ON():
+        with pytest.raises(ValueError, match = "cannot change ID trait value from '1' to '2'"):
+            x.x = 2
+
+        x.v = 5     #-- any other trait: a what-if
+        assert x.x == 1
 
 
 def test_reload():

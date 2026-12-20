@@ -22,7 +22,7 @@ protected:
     py::dict        m_trait_dir;
     bool            m_custom_collection;
     bool            m_embeddable;
-    bool            m_default_cache;
+    bool            m_global_cache;
     bool            m_scenario_result;
 
     mutable BUiClass*       m_ui_class = nullptr;
@@ -50,7 +50,7 @@ public:
         m_trait_dir = m_py_class.attr("s_dir");
         m_custom_collection = m_py_class.attr("s_custom_collection").cast<bool>();
         m_embeddable = m_py_class.attr("s_embeddable").cast<bool>();
-        m_default_cache = m_py_class.attr("s_default_cache").cast<bool>();
+        m_global_cache = m_py_class.attr("s_global_cache").cast<bool>();
         m_scenario_result = m_py_class.attr("s_scenario_result").cast<bool>();
     }
 
@@ -87,8 +87,9 @@ public:
         return m_embeddable;
     }
 
-    bool is_default_cache() const {
-        return m_default_cache;
+    //-- for now its objects are on the processor's default cache: the global cache is docs/global_cache_plan.md, phase 1
+    bool is_global_cache() const {
+        return m_global_cache;
     }
 
     bool is_scenario_result() const {

@@ -1205,9 +1205,9 @@ def test_eval_once_under_create_root():
             assert 'Trying to modify EVAL_ONCE trait' in str(e)
 
 
-def test_default_cache_traitable():
-    """default_cache=True: identity lives on default_cache; later writes use the current cache."""
-    class G(Traitable, default_cache=True):
+def test_global_cache_traitable():
+    """global_cache=True: identity lives on default_cache; later writes use the current cache."""
+    class G(Traitable, global_cache=True):
         x: int = RT(T.ID)
         v: int = RT()
 
@@ -1215,13 +1215,13 @@ def test_default_cache_traitable():
         x: int = RT(T.ID)
         v: int = RT()
 
-    assert G.s_default_cache
-    assert G.s_bclass.is_default_cache()
-    assert not L.s_default_cache
+    assert G.s_global_cache
+    assert G.s_bclass.is_global_cache()
+    assert not L.s_global_cache
 
     class G2(G):
         pass
-    assert G2.s_default_cache
+    assert G2.s_global_cache
 
     G(x=1, v=10, _replace=True)
     L(x=1, v=10, _replace=True)
@@ -1787,7 +1787,7 @@ if __name__ == '__main__':
     test_export_interactive_invalidation()
     test_eval_once_uses_origin_cache_under_graph()
     test_eval_once_under_create_root()
-    test_default_cache_traitable()
+    test_global_cache_traitable()
     test_existing_composite_id()
     test_trait_method_error()
     test_deserialize_wrong_class()

@@ -1,6 +1,6 @@
 """One stored object referenced from two holders that live in different caches.
 
-`Conv` lives in the graph, `Owner` (when it is default_cache) in the default cache, and both hold a lazy reference to the
+`Conv` lives in the graph, `Owner` (when its class is global_cache) in the default cache, and both hold a lazy reference to the
 same `Cal`. Each reference gets the cache of its holder, so `Cal` is known in both. It must be loaded from the store once,
 and a getter that reads it through both holders must not be invalidated while it runs.
 """
@@ -43,13 +43,13 @@ class Reader(Traitable):
         return self.first + len(Conv(name = self.name).cal._days)
 
 
-class CalDC(Cal, default_cache = True): ...
+class CalDC(Cal, global_cache = True): ...
 
 
-class OwnerDC(Owner, default_cache = True): ...
+class OwnerDC(Owner, global_cache = True): ...
 
 
-class OwnerOfCalDC(Owner, default_cache = True):
+class OwnerOfCalDC(Owner, global_cache = True):
     cal: CalDC = T()
 
 
@@ -151,3 +151,48 @@ def test_an_object_made_by_id_is_the_one_in_the_cache_above(cal_to_load_in_both_
 def test_replacing_below_the_cache_above_is_refused(cal_to_load_in_both_caches):
     with pytest.raises(ValueError, match = 'origin cache'):
         Cal(name = cal_to_load_in_both_caches, days = [9], _replace = True)
+
+
+@pytest.mark.parametrize('load', [lambda: Cal.load(Cal(name = 'above').id()), lambda: Cal.load_many()[0]], ids = ['load', 'load_many'])
+def test_an_object_still_to_load_above_is_loaded_there_by_load(load):
+    """Not into the graph that calls load(): its values would be gone with the graph, and the object would count as loaded."""
+    with TsStore.instance_from_uri('duckdb://'):
+        cal = Cal(name = 'above', days = [1, 2, 3], _replace = True)
+        cal.save().throw()
+        cal.evict_from_cache()
+
+        ref = Cal.existing_instance(name = 'above')     #-- off-graph, and still to load
+        with GRAPH_ON():
+            assert load().days == [1, 2, 3]
+
+        assert ref.days == [1, 2, 3]
+
+
+def test_load_many_of_a_global_cache_class_inside_a_graph_loads_above_it():
+    with TsStore.instance_from_uri('duckdb://'):
+        cal = CalDC(name = 'many', days = [1, 2, 3], _replace = True)
+        cal.save().throw()
+        cal.evict_from_cache()
+
+        with GRAPH_ON():
+            loaded, = CalDC.load_many()
+            assert loaded.days == [1, 2, 3]
+
+        assert loaded.days == [1, 2, 3]
+
+
+def test_load_of_an_object_already_loaded_above_refreshes_the_current_scope_only():
+    """As reload() does: the scope above keeps what it has."""
+    with TsStore.instance_from_uri('duckdb://'):
+        cal = Cal(name = 'loaded', days = [1], _replace = True)
+        cal.save().throw()
+        with BTP.create_root():     #-- as another process would: the stored days change
+            stored      = Cal.existing_instance(name = 'loaded')
+            stored.days = [1, 2]
+            stored.save().throw()
+
+        with GRAPH_ON():
+            assert Cal.load(cal.id()).days == [1, 2]
+            assert cal.days == [1, 2]
+
+        assert cal.days == [1]

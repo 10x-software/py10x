@@ -9,6 +9,8 @@
 #include "btraitable_processor.h"
 #include "thread_context.h"
 
+#include <optional>
+
 
 py::object BTraitProcessor::get_value_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait) {
     const auto & tid = obj->tid();
@@ -200,12 +202,28 @@ py::object BTraitProcessor::raw_set_value_on_graph(const BTraitableProcessor* pr
 //  - may not be set or invalidated
 //======================================================================================================================
 
+namespace {
+    //-- The getter runs in the origin cache too, as a lazy load does. Under the processor that happens to read the trait
+    //-- first, it would read that scope's what-if values, and make or load there what it returns: gone with that scope,
+    //-- yet kept here.
+    class EvalOnceScope {
+        std::optional<BTraitableProcessor::Use> m_use;
+
+    public:
+        EvalOnceScope(const BTraitableProcessor* proc, XCache* origin_cache) {
+            if (origin_cache != proc->cache())
+                m_use.emplace(BTraitableProcessor::create_with_cache(origin_cache, proc->flags()), true);
+        }
+    };
+}
+
 py::object EvalOnceProc::get_value_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait) {
     const auto cache = obj->origin_cache();    // Eval Once trait must be evaluated in origin cache
     const auto node = cache->find_or_create_node(obj, trait, NODE_TYPE::BASIC, true);
     if(node->is_valid())
         return node->value();
 
+    const EvalOnceScope scope(proc, cache);
     auto value = trait->wrapper_f_get(obj);
     node->assign(value);
     return value;
@@ -217,6 +235,7 @@ py::object EvalOnceProc::get_value_off_graph(BTraitableProcessor* proc, BTraitab
     if(node->is_valid())
         return node->value();
 
+    const EvalOnceScope scope(proc, cache);
     auto value = trait->wrapper_f_get(obj, args);
     node->assign(value);
     return value;

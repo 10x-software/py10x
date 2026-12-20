@@ -119,8 +119,14 @@ void BTraitable::take_place(BTraitable* holder, const BTrait* trait, const bool 
 }
 
 py::object BTraitable::lazy_load_if_needed() {
-    const auto flags = lazy_load_flags();
+    auto flags = lazy_load_flags();
 
+    if (!(flags & XCache::LOAD_REQUIRED))
+        return py::none();
+
+    //-- a load may start outside a processor method (reload(), id_trait_values()): the threads of a shared tree wait for it
+    const ProcLock lock(origin_cache()->mutex());
+    flags = lazy_load_flags();      //-- again: another thread may have loaded it while this one waited
     if (!(flags & XCache::LOAD_REQUIRED))
         return py::none();
 
@@ -267,6 +273,12 @@ bool BTraitable::id_exists() {
 bool BTraitable::accept_existing(const py::dict& trait_values, const bool ignore_unknown_traits) {
     if (const auto cls = my_class(); !cls->is_id_endogenous())
         return false;
+
+    //-- in the origin cache, as initialize(): for an object of a global_cache class it may not be the current one, and the
+    //-- temporary entry made for the ID values would stay in the current cache, for a later object at the same address
+    std::optional<BTraitableProcessor::Use> in_origin_cache;
+    if (const auto current = ThreadContext::current_traitable_proc(); !origin_cache_is(current->cache()))
+        in_origin_cache.emplace(BTraitableProcessor::create_with_cache(origin_cache(), current->flags()), true);
 
     if (BRC rc(set_values(trait_values, ignore_unknown_traits)); !rc)
         throw py::value_error(py::str(rc.error()));
@@ -553,6 +565,16 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     const auto py_obj = cls->from_id(id);
     const auto rev = cls->get_field(serialized_data, BNucleus::REVISION_TAG());
     const auto obj = py_obj.cast<BTraitable*>();
+
+    //-- An object still to load is loaded where a lazy load would do it: in its origin cache, with the threads of a shared
+    //-- tree waiting. Loaded into the current scope, its values would be gone with it, and the object would count as loaded.
+    const auto to_load = obj->lazy_load_flags() & XCache::LOAD_REQUIRED;    //-- first: it may move the object to the cache above
+    const auto origin_cache = obj->origin_cache();
+    const ProcLock lock(origin_cache->mutex());
+    std::optional<BTraitableProcessor::Use> in_origin_cache;
+    if (const auto current = ThreadContext::current_traitable_proc(); to_load && origin_cache != current->cache())
+        in_origin_cache.emplace(BTraitableProcessor::create_with_cache(origin_cache, current->flags()), true);
+
     obj->clear_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST);
     obj->deserialize_traits(serialized_data);
     obj->set_revision(rev);
@@ -601,7 +623,7 @@ void BTraitable::deserialize_traits(const py::dict& trait_values) {
             || trait->flags_on(BTraitFlags::RUNTIME)
             || trait->flags_on(BTraitFlags::READ_ONLY)      //-- its stored copy is for the store's searches only: a loaded value would stand in the getter's way
             || (trait->flags_on(BTraitFlags::EVAL_ONCE) && is_valid(trait))
-            || (trait->flags_on(BTraitFlags::ID) && is_set(trait)))
+            || (trait->flags_on(BTraitFlags::ID) && proc->id_trait_is_set(this, trait)))
             continue;
 
         const auto trait_name = trait_name_handle.cast<py::object>();
