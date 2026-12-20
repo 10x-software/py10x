@@ -203,9 +203,8 @@ py::object BTraitProcessor::raw_set_value_on_graph(const BTraitableProcessor* pr
 //======================================================================================================================
 
 namespace {
-    //-- The getter runs in the origin cache too, as a lazy load does. Under the processor that happens to read the trait
-    //-- first, it would read that scope's what-if values, and make or load there what it returns: gone with that scope,
-    //-- yet kept here.
+    //-- The getter runs under a processor on the object's origin cache, not under the one that first reads the trait.
+    //-- This way the EVAL_ONCE value does not depend on the scope where it was first evaluated.
     class EvalOnceScope {
         std::optional<BTraitableProcessor::Use> m_use;
 
