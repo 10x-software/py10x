@@ -39,7 +39,7 @@ clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill. The revis
   a what-if value in every scope. Proposed: refuse one when the class is defined.
 - A `GLOBAL_CACHE()` scope, to work on the global cache itself (the plan's pending decision 1). IAP proposes none: the
   global cache is only written implicitly, by the nodes of `global_cache` objects. `evict_from_cache()` then stays
-  refused for them, and a quote ingested inside a scenario needs another answer.
+  refused for them. Ingesting a quote inside a scenario is not a use case for it: decided, it is not to be done.
 
 **Decided, phase 1: the global cache.**
 

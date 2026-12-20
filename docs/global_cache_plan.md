@@ -318,6 +318,7 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
   `EVAL_ONCE` getter change, which is not related to the global cache (2026-12-20).
 - `evict_from_cache()` and `READ_ONLY` work as designed below an object's scope (2026-12-20). The evict message says
   "the scope that made it"; "the scope it lives in" would be accurate for a `global_cache` object.
+- A quote is not to be ingested inside a scenario, so that is not a use case for a `GLOBAL_CACHE()` scope (2026-12-20).
 - `VaultUser` is global.
 - `f.value` and `f.cache` are settled with the move of `@cache` to C++.
 - A memoized value is looked into for traitables by a recursive check of containers (item 6). Not taken: a declaration
@@ -327,9 +328,6 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
 
 1. **A scope that works on the global cache itself** (`GLOBAL_CACHE()`, like `DEFAULT_CACHE()`): what is made, set or saved in
    it is on the global cache, whatever the current scope is.
-   - Use case: **ingesting a quotable inside a scenario.** A quote that is missing is ingested and saved when pricing asks for
-     it, which may be inside a scenario. It should outlive the scenario, and be the same object for everyone. Today it is made
-     in the scenario's cache, and `save()` is refused there ("only a ScenarioResult may be saved inside a Scenario").
    - Use case: editing a global object for all threads, e.g. a new holiday in a calendar.
    - Use case, from the prototype: it is the only scope a global object lives in, so the only one where it could be
      evicted, and where a `READ_ONLY` trait would be refused (open issue 3).
@@ -337,8 +335,7 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      `global_cache` objects: what they are made or loaded with. To discuss. If so:
      - `evict_from_cache()` stays refused for a global object, in every scope.
      - Open issue 3 has one option left: refuse a `READ_ONLY` trait on a `global_cache` class.
-     - The two use cases above need another answer: a quote ingested inside a scenario, and a global object edited for
-       all threads.
+     - A global object edited for all threads needs another answer.
 
 **Open issues, to be discussed next**
 
