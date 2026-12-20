@@ -124,7 +124,7 @@ py::object BTraitable::lazy_load_if_needed() {
     if (!(flags & XCache::LOAD_REQUIRED))
         return py::none();
 
-    //-- LOAD_REQUIRED is cleared before the values are set: under the mutex (the root ancestor cache's, if shared) no other thread sees the object in between
+    //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
     const ProcLock lock(origin_cache()->mutex());
     if (!(lazy_load_flags() & XCache::LOAD_REQUIRED))      //-- again: another thread may have loaded it while this one waited
         return py::none();
@@ -569,7 +569,7 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     //-- values would be gone with it, and the object would count as loaded.
     const auto to_load = obj->lazy_load_flags() & XCache::LOAD_REQUIRED;    //-- first: it may move the object to the cache above
     const auto origin_cache = obj->origin_cache();
-    //-- LOAD_REQUIRED is cleared before the values are set: under the mutex (the root ancestor cache's, if shared) no other thread sees the object in between
+    //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
     const ProcLock lock(origin_cache->mutex());
     std::optional<BTraitableProcessor::Use> in_origin_cache;
     if (const auto current = ThreadContext::current_traitable_proc(); to_load && origin_cache != current->cache())

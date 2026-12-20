@@ -8,7 +8,8 @@ What changed for users is in [`CHANGELOG.md`](../CHANGELOG.md).
 ## 2026-12-18: A global cache for reference data (by IAP and AMD; phase 0 built, the rest planned)
 
 **Problem.** A reference object (`Ccy`, `CcyCross`, `Calendar`) belongs to the cache it was first made in, while `@cache`
-keeps it for the life of the process: made inside a graph or a `create_root()`, it is unusable after it.
+keeps it for the life of the process: made in a scope that does not share its parent's cache (`GRAPH_ON()`,
+`GRAPH_OFF()`, `INTERACTIVE()`, a `Scenario`) or in a `create_root()`, it is unusable after it.
 `default_cache = True` puts it on the default cache of one root and thread only. The plan, a phase of prep and two
 phases, is [`docs/global_cache_plan.md`](../docs/global_cache_plan.md); its "Decisions" section has the detail of what
 follows.
@@ -16,14 +17,14 @@ follows.
 **Decided 2026-12-20, phase 0: prep.** What doesn't need the global cache comes first: the existing issues found while
 prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change. As built:
 
-- Three existing issues are fixed. A load that starts outside a read or a write holds the mutex of the cache's root
-  ancestor, if it is shared (`XCache::mutex()`). `load()` and `load_many()` load an object that is still to load in its
-  origin cache. `existing_instance()` sets the ID values of its lookup in the origin cache.
+- Three existing issues are fixed. A load that starts outside a read or a write holds the mutex of the object's origin
+  cache (`XCache::mutex()`). `load()` and `load_many()` load an object that is still to load in its origin cache.
+  `existing_instance()` sets the ID values of its lookup in the origin cache.
 - A class parameter `global_cache = True` replaces `default_cache = True`, with no alias. In phase 0 it is the name only:
   the objects stay on the default cache.
 - An `EVAL_ONCE` getter runs in its object's origin cache. This is a general fix to `EVAL_ONCE`, not related to the global
   cache: before, the getter ran under the processor that read the trait first, so its value could hold an object of that
-  graph.
+  scope.
 
 **Planned in phase 0, not built.** One function fills an object from what the store returned, for the lazy load,
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
@@ -68,10 +69,10 @@ clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill. The revis
 - `f.clear()` clears the function's memos in both dicts: the current global cache's traitable dict and the shared one.
 
 **To discuss next, with a provisional decision.** A global object lives as long as the process, so it must not hold an
-object that dies with a graph or a scenario. One way of doing it is left:
+object that dies with a scope. One way of doing it is left:
 
 - **A value given to it at creation or set on it later:** `CcyCross(base_ccy = ccy)`, where `ccy` isn't global and was
-  made inside an ON_GRAPH scope. After that scope exits, reading the trait fails with "object not usable".
+  made in a scope that does not share its parent's cache. After that scope exits, reading the trait fails with "object not usable".
   Provisional: a user error, with no check. If it bites, a check in debug mode when a value is set: the value's origin
   cache must be the holder's or one above (for a container, each traitable in it).
 
