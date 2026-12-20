@@ -623,7 +623,7 @@ void BTraitable::deserialize_traits(const py::dict& trait_values) {
             || trait->flags_on(BTraitFlags::RUNTIME)
             || trait->flags_on(BTraitFlags::READ_ONLY)      //-- its stored copy is for the store's searches only: a loaded value would stand in the getter's way
             || (trait->flags_on(BTraitFlags::EVAL_ONCE) && is_valid(trait))
-            || (trait->flags_on(BTraitFlags::ID) && proc->id_trait_is_set(this, trait)))
+            || (trait->flags_on(BTraitFlags::ID) && is_set(trait)))
             continue;
 
         const auto trait_name = trait_name_handle.cast<py::object>();
