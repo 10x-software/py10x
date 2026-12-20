@@ -84,30 +84,28 @@ def test_evicting_from_an_inner_scope_is_refused():
         assert Evictable.existing_instance(name = 'e').value == 1
 
 
-def test_a_handle_made_in_a_graph_that_has_read_the_object_evicts_the_graphs_part():
-    """Such a handle belongs to the graph, the nearest scope that knows the object, so its eviction is not refused.
-    It takes out what the graph knows of the object; the object stays in the scope it lives in."""
+def test_evicting_a_handle_made_in_an_inner_scope_is_refused():
     with TsStore.instance_from_uri('duckdb://'):
-        outer = Evictable(name = 'g', value = 1, _update = True)
+        Evictable(name = 'g', value = 1, _update = True)
         with GRAPH_ON():
-            before = Evictable(name = 'g')      #-- the graph doesn't know the object yet: this handle is of the scope above
+            handle = Evictable(name = 'g')
             with pytest.raises(ValueError, match = 'only in the scope that made it'):
-                before.evict_from_cache()
+                handle.evict_from_cache()
 
+
+@pytest.mark.xfail(reason = 'a handle made in a scope that has read the object belongs to that scope: docs/global_cache_plan.md, open issue 4', strict = True)
+def test_evicting_a_handle_made_in_an_inner_scope_that_has_read_the_object_is_refused():
+    with TsStore.instance_from_uri('duckdb://'):
+        outer = Evictable(name = 'h', value = 1, _update = True)
+        with GRAPH_ON():
             outer.value = 5     #-- a what-if: the graph knows the object now
-            reader      = EvictableReader(name = 'g')
-            assert reader.total == 11
+            handle      = Evictable(name = 'h')
+            with pytest.raises(ValueError, match = 'only in the scope that made it'):
+                handle.evict_from_cache()   #-- accepted today: it takes out the what-if, and what was computed from it
 
-            second = Evictable(name = 'g')
-            second.evict_from_cache()
-            with pytest.raises(RuntimeError, match = 'evicted from the cache'):
-                _ = second.value
+            assert outer.value == 5
 
-            assert outer.value == 1     #-- the what-if is gone, and what was computed from it
-            assert reader.total == 3
-            assert Evictable.existing_instance(name = 'g').value == 1
-
-        assert outer.value == 1
+        assert Evictable.existing_instance(name = 'h').value == 1
 
 
 def test_evicting_an_object_with_no_id_is_refused():

@@ -132,9 +132,8 @@ do the fill for all three.
   `global_cache` class, and of an object already loaded above.
 - `core_10x/unit_tests/test_traitable.py`: `existing_instance()` of a `global_cache` class in a graph. An ID trait below
   its object's scope is there as an expected failure, until open issue 2.
-- `core_10x/unit_tests/test_evict_from_cache.py`: a second handle to an object of the scope above, made in a graph. Made
-  before the graph knows the object, it is the scope above's, and its eviction is refused. Made after, it is the graph's:
-  its eviction is accepted, and takes out what the graph knows of the object, which stays in the scope it lives in.
+- `core_10x/unit_tests/test_evict_from_cache.py`: a handle to an object of the scope above, made in a graph: its eviction
+  is refused. Made after the graph has read the object, it should be too: an expected failure, until open issue 4.
 - `core_10x/unit_tests/test_eval_once.py`: a getter first read in a graph and in a scenario, on an object made outside and
   on one made inside; a getter that raises runs again.
 - Not written: `EVAL_ONCE` on a global class across threads and roots. It needs phase 1.
@@ -413,3 +412,10 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
    - Checked 2026-12-20: `Calendar`, `FinCalendar`, `Ccy`, `CcyCross`, `VaultUser` and `MktConventions` have no `READ_ONLY`
      trait, and no class declares one in `core_10x`, `xxcommon`, `xx_fin`, `infra_10x` or `ui_10x` outside their tests.
      xx-fin-domain is not checked.
+4. **A handle made in a scope that has read an object of the scope above belongs to that scope,** not to the one the
+   object lives in. `XCache::find_origin_cache` gives the nearest cache that has an entry for the object, and a read from
+   a scope below makes one there. A handle made before the read belongs to the scope above. Found with a test, 2026-12-20:
+   - `evict_from_cache()` on such a handle is accepted, though it is refused below an object's scope. It takes out what
+     that scope knows of the object: a what-if value, and what was computed from it. The object stays above.
+   - Such a handle is not usable after its scope, though the object is; a handle made before the read is.
+   - Not for a `global_cache` class: its handles start from the default cache, so they are always its own.

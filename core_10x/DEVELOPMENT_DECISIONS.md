@@ -30,13 +30,15 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 origin cache for an object still to load, the current cache for a refresh. The lazy path takes the mutex before it
 clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill. The revision is set before the traits.
 
-**Open, to be discussed.** The plan's open issues 2 and 3, and its pending decision 1, have the detail.
+**Open, to be discussed.** The plan's open issues 2, 3 and 4, and its pending decision 1, have the detail.
 
 - `is_set()` below an object's scope looks in the current cache only, and an imported node doesn't count as set. IAP: a
   bug; it should look for nodes as `get_value` does. The ID check asks `is_set()`, so an ID trait can be changed below
   its object's scope: to be fixed with it.
 - `READ_ONLY` traits on a `global_cache` class: no scope is the global cache, so in phase 1 such a trait could be given
   a what-if value in every scope. Proposed: refuse one when the class is defined.
+- A handle made in a scope that has read an object of the scope above belongs to that scope, not to the one the object
+  lives in. So `evict_from_cache()` on it is accepted, and it is not usable after its scope.
 - A `GLOBAL_CACHE()` scope, to work on the global cache itself (the plan's pending decision 1). IAP proposes none: the
   global cache is only written implicitly, by the nodes of `global_cache` objects. `evict_from_cache()` then stays
   refused for them. Ingesting a quote inside a scenario is not a use case for it: decided, it is not to be done.
