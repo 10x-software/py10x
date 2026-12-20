@@ -317,7 +317,7 @@ def test_a_lazy_load_in_one_thread_serves_another(ts_instance, request):
 
 
 def test_a_reload_in_one_thread_holds_off_another(ts_instance, request):
-    """reload() starts the load of a lazy reference outside any read or write: it takes the graph's lock as they do."""
+    """reload() starts the load of a lazy reference outside any read or write: it holds the same mutex as they do."""
     name = request.node.name
     with ts_instance:
         with BTP.create_root():

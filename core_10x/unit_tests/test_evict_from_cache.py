@@ -98,7 +98,7 @@ def test_evicting_a_handle_made_in_an_inner_scope_that_has_read_the_object_is_re
     with TsStore.instance_from_uri('duckdb://'):
         outer = Evictable(name = 'h', value = 1, _update = True)
         with GRAPH_ON():
-            outer.value = 5     #-- a what-if: the graph knows the object now
+            outer.value = 5     #-- a what-if: this scope knows the object now
             handle      = Evictable(name = 'h')
             with pytest.raises(ValueError, match = 'only in the scope that made it'):
                 handle.evict_from_cache()   #-- accepted today: it takes out the what-if, and what was computed from it

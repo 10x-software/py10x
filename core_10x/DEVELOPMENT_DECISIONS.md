@@ -16,9 +16,9 @@ follows.
 **Decided 2026-12-20, phase 0: prep.** What doesn't need the global cache comes first: the existing issues found while
 prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change. As built:
 
-- Three existing issues are fixed. A load that starts outside a read or a write holds the tree's mutex
-  (`XCache::mutex()`). `load()` and `load_many()` load an object that is still to load in its origin cache.
-  `existing_instance()` sets the ID values of its lookup in the origin cache.
+- Three existing issues are fixed. A load that starts outside a read or a write holds the mutex of the cache's root
+  ancestor, if it is shared (`XCache::mutex()`). `load()` and `load_many()` load an object that is still to load in its
+  origin cache. `existing_instance()` sets the ID values of its lookup in the origin cache.
 - A class parameter `global_cache = True` replaces `default_cache = True`, with no alias. In phase 0 it is the name only:
   the objects stay on the default cache.
 - An `EVAL_ONCE` getter runs in its object's origin cache. This is a general fix to `EVAL_ONCE`, not related to the global
@@ -34,7 +34,7 @@ clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill. The revis
 
 - `is_set()` below an object's scope looks in the current cache only, and an imported node doesn't count as set. IAP: a
   bug; it should look for nodes as `get_value` does. The ID check asks `is_set()`, so an ID trait can be changed below
-  its object's scope: to be fixed with it.
+  its object's scope: to be fixed with it. Once settled, the fix is 0e of phase 0.
 - `READ_ONLY` traits on a `global_cache` class: no scope is the global cache, so in phase 1 such a trait could be given
   a what-if value in every scope. Proposed: refuse one when the class is defined.
 - A handle made in a scope that has read an object of the scope above belongs to that scope, not to the one the object

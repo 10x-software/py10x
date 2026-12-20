@@ -155,7 +155,7 @@ def test_replacing_below_the_cache_above_is_refused(cal_to_load_in_both_caches):
 
 @pytest.mark.parametrize('load', [lambda: Cal.load(Cal(name = 'above').id()), lambda: Cal.load_many()[0]], ids = ['load', 'load_many'])
 def test_an_object_still_to_load_above_is_loaded_there_by_load(load):
-    """Not into the graph that calls load(): its values would be gone with the graph, and the object would count as loaded."""
+    """Not into the scope that calls load(): its values would be gone with it, and the object would count as loaded."""
     with TsStore.instance_from_uri('duckdb://'):
         cal = Cal(name = 'above', days = [1, 2, 3], _replace = True)
         cal.save().throw()
@@ -168,7 +168,7 @@ def test_an_object_still_to_load_above_is_loaded_there_by_load(load):
         assert ref.days == [1, 2, 3]
 
 
-def test_load_many_of_a_global_cache_class_inside_a_graph_loads_above_it():
+def test_load_many_of_a_global_cache_class_in_a_scope_with_its_own_cache_loads_above_it():
     with TsStore.instance_from_uri('duckdb://'):
         cal = CalDC(name = 'many', days = [1, 2, 3], _replace = True)
         cal.save().throw()
