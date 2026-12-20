@@ -9,7 +9,7 @@ from xxfin.ccy import Ccy
 from xxfin.fin_calendar import FinCalendar
 
 
-#-- TODO: _keep_history = True, global_cache = True
+#-- TODO: global_cache = True
 class MktConventions(NamedTraitable, name_trait = 'mkt_name'):
     """
     Base class for representation of conventions in a given financial market.
