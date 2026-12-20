@@ -186,6 +186,16 @@ do the fill for all three.
       loads, its store read included.
     - `lazy_load_flags()` may move an object to the cache above after the mutex was taken. The mutex held must be the
       one of the cache the object is loaded into: below the global cache they differ.
+  - **The order of the two mutexes: the current processor's first, then the global cache's** (IAP, 2026-12-20), or two
+    threads that take them in opposite orders wait for each other.
+    - A read or a write has that order already: it holds its processor's mutex, and takes the origin cache's inside.
+    - What takes the origin cache's mutex with no read or write around it takes it alone today: `reload()`,
+      `id_trait_values()`, `load()` and `load_many()`, and a constructor or an `existing_instance()`, which run under a
+      processor on the origin cache. Each must take the current processor's mutex first. Otherwise, with the global
+      cache's held, what it then touches in its own thread's caches takes theirs second.
+    - Before phase 1 there is nothing to do: the two are the same mutex.
+    - No processor on the global cache may be entered explicitly: its own mutex is the global cache's, so there is none to
+      take first (pending decision 1).
   - **A `GlobalCache` always has a mutex,** a root's too (item 4). The prototype gave a root's none, as the cache below
     it has one when it is shared. But that one is taken by a read or a write below it; making an object, and `reload()`,
     run under a processor on the global cache itself, and take its mutex.
@@ -350,7 +360,9 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
    - Use case, from the prototype: it is the only scope a global object lives in, so the only one where it could be
      evicted, and where a `READ_ONLY` trait would be refused (open issue 3).
    - **Proposed (IAP, 2026-12-20): no such scope.** The global cache is only written implicitly, by the nodes of
-     `global_cache` objects: what they are made or loaded with. To discuss. If so:
+     `global_cache` objects: what they are made or loaded with. And a scope on the global cache would take its mutex
+     first and the mutexes of the caches below second, the reverse of the order above (item 2, "Its own mutex"): a
+     deadlock. To discuss. If so:
      - `evict_from_cache()` stays refused for a global object, in every scope.
      - Open issue 3 has one option left: refuse a `READ_ONLY` trait on a `global_cache` class.
      - A global object edited for all threads needs another answer.

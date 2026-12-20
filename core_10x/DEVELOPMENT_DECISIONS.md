@@ -40,8 +40,10 @@ origin cache for an object still to load, the current cache for a refresh. The r
 - A handle made in a scope that has read an object of the scope above belongs to that scope, not to the one the object
   lives in. So `evict_from_cache()` on it is accepted, and it is not usable after its scope.
 - A `GLOBAL_CACHE()` scope, to work on the global cache itself (the plan's pending decision 1). IAP proposes none: the
-  global cache is only written implicitly, by the nodes of `global_cache` objects. `evict_from_cache()` then stays
-  refused for them. Ingesting a quote inside a scenario is not a use case for it: decided, it is not to be done.
+  global cache is only written implicitly, by the nodes of `global_cache` objects, and a scope on it would take its
+  mutex before those of the caches below, the reverse of the order phase 1 needs (the current processor's mutex first,
+  then the global cache's). `evict_from_cache()` then stays refused for them. Ingesting a quote inside a scenario is not
+  a use case for it: decided, it is not to be done.
 
 **Decided, phase 1: the global cache.**
 
