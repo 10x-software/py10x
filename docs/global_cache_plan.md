@@ -46,7 +46,7 @@ What doesn't need the global cache, done first so that phase 1 is only the globa
 
 ### 0a. Existing issues, found while prototyping phase 1
 
-All four are in today's kernel. They show when an object's origin cache isn't the current one, which is what
+All three were in the kernel before phase 0. They show when an object's origin cache isn't the current one, which is what
 `default_cache = True` does in a graph, and what phase 1 does everywhere.
 
 - **A load that starts outside a read or a write didn't hold the tree's mutex** (`XCache::mutex()`, which a tree has once
@@ -63,14 +63,14 @@ All four are in today's kernel. They show when an object's origin cache isn't th
   no ID. A later lookup, made at the same address, found it, and took its value for an ID trait it didn't give: in a loop
   of a lookup that finds nothing and one by name alone, 860 of 2000 missed the stored object. Now
   `BTraitable::accept_existing` runs in the origin cache, as `initialize()` does.
-- **An ID trait could be changed in a scope below its object's,** as a what-if: the object then disagreed with its ID. The
-  check asked whether the trait was set in the current cache. It now asks for this cache or one above
-  (`BTraitableProcessor::id_trait_is_set`), and `deserialize_traits` skips an ID trait by the same rule.
 
 **Not changed.** In a scope below an object's own, `evict_from_cache()` is refused and a `READ_ONLY` trait can be given a
 what-if value: both are deliberate. A `default_cache` object made in a graph lives in the default cache, so the graph is
 below its scope, as for any object made off-graph. Inside `with DEFAULT_CACHE():` both behave as in the object's own scope.
 `is_set()` is also unchanged, and is open issue 2.
+
+**Found, and left for open issue 2:** an ID trait can be changed in a scope below its object's, as a what-if, and the
+object then disagrees with its ID. The check asks `is_set()`, so it has that issue's cause, and is fixed with it.
 
 ### 0b. `global_cache` replaces `default_cache` as the class parameter: the name only
 
@@ -130,8 +130,8 @@ do the fill for all three.
   another.
 - `core_10x/unit_tests/test_lazy_ref_double_load.py`: `load()` and `load_many()` of an object still to load above, of a
   `global_cache` class, and of an object already loaded above.
-- `core_10x/unit_tests/test_traitable.py`: an ID trait below its object's scope; `existing_instance()` of a `global_cache`
-  class in a graph.
+- `core_10x/unit_tests/test_traitable.py`: `existing_instance()` of a `global_cache` class in a graph. An ID trait below
+  its object's scope is there as an expected failure, until open issue 2.
 - `core_10x/unit_tests/test_evict_from_cache.py`: a second handle to an object of the scope above, made in a graph. Made
   before the graph knows the object, it is the scope above's, and its eviction is refused. Made after, it is the graph's:
   its eviction is accepted, and takes out what the graph knows of the object, which stays in the scope it lives in.
@@ -188,8 +188,8 @@ do the fill for all three.
 - **`EVAL_ONCE` on a global class** is kept on the global cache, so it's computed once per process, or once per root. Since
   phase 0 its getter runs there too: it sees no graph's or scenario's values.
 - **No scope is the global cache,** so a global object is always used below its own scope, off-graph too (from the
-  prototype). `evict_from_cache()` is refused everywhere until pending decision 1, `READ_ONLY` is open issue 3, and
-  `is_set()` is open issue 2.
+  prototype). `evict_from_cache()` is refused everywhere until pending decision 1, and for good if that is settled as
+  proposed. `READ_ONLY` is open issue 3, and `is_set()` is open issue 2.
 - **One store per process for these classes.** An object is loaded once, from the store that is current at its first use, and
   every thread then sees it. Test isolation must clear the global cache.
 - **Memory.** Global objects are never freed. Fine for reference data; not for quotes, curves or instruments.
@@ -333,6 +333,12 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
    - Use case: editing a global object for all threads, e.g. a new holiday in a calendar.
    - Use case, from the prototype: it is the only scope a global object lives in, so the only one where it could be
      evicted, and where a `READ_ONLY` trait would be refused (open issue 3).
+   - **Proposed (IAP, 2026-12-20): no such scope.** The global cache is only written implicitly, by the nodes of
+     `global_cache` objects: what they are made or loaded with. To discuss. If so:
+     - `evict_from_cache()` stays refused for a global object, in every scope.
+     - Open issue 3 has one option left: refuse a `READ_ONLY` trait on a `global_cache` class.
+     - The two use cases above need another answer: a quote ingested inside a scenario, and a global object edited for
+       all threads.
 
 **Open issues, to be discussed next**
 
@@ -383,9 +389,12 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      `export_nodes` and the import walk are then untouched.
    - To settle: whether `is_set()` loads a lazy reference first, as `get_value` does; and whether `is_valid()` changes
      with it.
-   - Either way, `BTraitableProcessor::id_trait_is_set` (0a) is then the same lookup as `is_set`, and goes: the ID check
-     and `deserialize_traits` call `is_set` again, as before phase 0 (a trial build passes their tests). Not with the
-     narrower way as worded, where an ID trait could be changed once the graph has read it.
+   - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
+     `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
+     (0a). A change of `is_set()` closes that, with no change to the two callers: on a trial build of the narrower way,
+     with an imported node passed over, `test_an_id_trait_cannot_be_changed_below_its_objects_scope` passes; it is an
+     expected failure until then. IAP's way was not tried for it. The narrower way as worded would not do: an ID trait
+     could be changed once the graph has read it.
    - An ID trait of a lazy reference that isn't loaded yet can be changed today: nothing is set anywhere, so the check
      passes, and the set then loads the object and overwrites the trait. An `is_set()` that loads first would refuse it.
    - Checked on trial builds, 2026-12-20; none is kept:
@@ -396,15 +405,14 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
        Rio and Qt6, pass either way, and `core_10x/unit_tests` shows nothing new.
      - The narrower way as worded answers true before a graph reads the trait, and false after: the graph's own node is
        then an imported copy, which `BasicNode::is_set()` doesn't count. With an imported node passed over
-       (`find_set_or_invalid_node_in_parents` from the current cache, as `id_trait_is_set` does) it answers true both
-       times.
+       (`find_set_or_invalid_node_in_parents` from the current cache) it answers true both times.
      - With the imported flag ignored, `export_nodes` does have to skip imported nodes. As it is, a list that a staging
        scope had only read was sent up as a copy, and what was computed from it above was computed again. No test
        catches that.
 3. **`READ_ONLY` traits on a `global_cache` class.** No scope is the global cache, so in phase 1 such a trait could be given
    a what-if value in every scope, off-graph too: it would look as if `READ_ONLY` didn't work. Proposed for discussion:
    refuse a `READ_ONLY` trait on a `global_cache` class when the class is defined. A `GLOBAL_CACHE()` scope (pending
-   decision 1) would be the alternative.
+   decision 1) would be the alternative. IAP proposes there is no such scope: refusing is then the only option.
    - Checked 2026-12-20: `Calendar`, `FinCalendar`, `Ccy`, `CcyCross`, `VaultUser` and `MktConventions` have no `READ_ONLY`
      trait, and no class declares one in `core_10x`, `xxcommon`, `xx_fin`, `infra_10x` or `ui_10x` outside their tests.
      xx-fin-domain is not checked.
