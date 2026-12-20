@@ -41,17 +41,19 @@ a root's own global cache                 made by create_root(), freed with it
 
 ## Phase 0: prep
 
-What doesn't need the global cache, done first so that phase 1 is only the global cache. Three parts. Each stands on its
-own, and none changes where an object lives.
+What doesn't need the global cache, done first so that phase 1 is only the global cache. Three parts are built (0a, 0b,
+0c). Each stands on its own, and none changes where an object lives. A fourth, 0d, is not built.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
 All four are in today's kernel. They show when an object's origin cache isn't the current one, which is what
 `default_cache = True` does in a graph, and what phase 1 does everywhere.
 
-- **A load that starts outside a read or a write wasn't under the tree's lock.** `reload()` of a lazy reference in a
-  shared graph: another thread read the object while it was loading, and got the trait's default. Now
-  `BTraitable::lazy_load_if_needed` and `deserialize_object` take the origin cache's mutex for the whole load.
+- **A load that starts outside a read or a write didn't hold the tree's mutex** (`XCache::mutex()`, which a tree has once
+  one of its processors is shared). `reload()` of a lazy reference in a shared graph: another thread read the object while
+  it was loading, and got the trait's default. Now `BTraitable::lazy_load_if_needed` and `deserialize_object` hold the
+  origin cache's mutex for the whole load. Before phase 1 the current cache's mutex is the same one: both caches are in
+  one tree (see 0d).
 - **`load()` / `load_many()` of an object still to load in a cache above** put its values in the current cache and marked
   it loaded above: after the current scope the object was empty, and never loaded again. Any class with a lazy reference
   off-graph, and every `default_cache` class in a graph. Now such an object is loaded where a lazy load would do it, in its
@@ -65,10 +67,10 @@ All four are in today's kernel. They show when an object's origin cache isn't th
   check asked whether the trait was set in the current cache. It now asks for this cache or one above
   (`BTraitableProcessor::id_trait_is_set`), and `deserialize_traits` skips an ID trait by the same rule.
 
-**Not changed, and to decide (pending decision 2):** `is_set()`, a `READ_ONLY` trait and `evict_from_cache()` in a scope
-below an object's own. A `default_cache` object made in a graph lives in the default cache, so the graph is below its
-scope, as for any object made off-graph: `is_set()` tells what was set in the graph, a `READ_ONLY` trait can be given a
-what-if value, and `evict_from_cache()` is refused. In the scope it lives in, `with DEFAULT_CACHE():`, all three work.
+**Not changed.** In a scope below an object's own, `evict_from_cache()` is refused and a `READ_ONLY` trait can be given a
+what-if value: both are deliberate. A `default_cache` object made in a graph lives in the default cache, so the graph is
+below its scope, as for any object made off-graph. Inside `with DEFAULT_CACHE():` both behave as in the object's own scope.
+`is_set()` is also unchanged, and is open issue 2.
 
 ### 0b. `global_cache` replaces `default_cache` as the class parameter: the name only
 
@@ -99,6 +101,29 @@ A general fix to `EVAL_ONCE`, not related to the global cache: it changes every 
   `user` and `resource`; their suites pass. `xx_fin`, `xxcommon`, `infra_10x` and `ui_10x` have none. xx-fin-domain is not
   checked yet.
 
+### 0d. One function fills an object from what the store returned (not built)
+
+Three places do it today, each in its own way: `BTraitable::lazy_load_if_needed` (through `_reload`), `_reload` for
+`reload()`, and `deserialize_object` for `load()` and `load_many()`. 0a fixed two of them one by one. One function would
+do the fill for all three.
+
+- **The function is given the cache to fill, and holds that cache's `XCache::mutex()`** while it sets the revision and then
+  the traits, under a processor on that cache. A caller passes the origin cache for an object still to load, and the
+  current cache for a refresh.
+- **Two writes go to the current cache, not to the origin cache:** `load()` / `load_many()` of an object already loaded
+  above, and the extra write `reload()` makes into the current scope. So "in its origin cache, with its mutex held" is
+  right only for an object still to load. As built, `deserialize_object` holds the origin cache's mutex for both: the same
+  one before phase 1, another one once the origin cache can be the global cache.
+- **`reload()`'s write into the current scope gets a mutex by going through the function.** Today it has none around it:
+  each trait set takes the mutex separately.
+- **The lazy path takes the mutex before it clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill.** With
+  only the fill under it, another thread sees the flag cleared and reads an empty object: the first issue of 0a.
+- **What stays in the callers.** In `lazy_load_if_needed`: the refusal of a lazy reference to a non-storable object, the
+  "not found in store" error, and keeping the debug flag. In `_reload`: the revision-only load, and the write into the
+  current scope.
+- **Order.** The function sets the revision before the traits. `_reload` does so today. `deserialize_object` sets the
+  traits first, so only it changes.
+
 ### Tests for phase 0
 
 - `core_10x/unit_tests/test_threads.py`: a `reload()` and a `load()` in one thread of a shared graph hold off a read in
@@ -107,6 +132,9 @@ A general fix to `EVAL_ONCE`, not related to the global cache: it changes every 
   `global_cache` class, and of an object already loaded above.
 - `core_10x/unit_tests/test_traitable.py`: an ID trait below its object's scope; `existing_instance()` of a `global_cache`
   class in a graph.
+- `core_10x/unit_tests/test_evict_from_cache.py`: a second handle to an object of the scope above, made in a graph. Made
+  before the graph knows the object, it is the scope above's, and its eviction is refused. Made after, it is the graph's:
+  its eviction is accepted, and takes out what the graph knows of the object, which stays in the scope it lives in.
 - `core_10x/unit_tests/test_eval_once.py`: a getter first read in a graph and in a scenario, on an object made outside and
   on one made inside; a getter that raises runs again.
 - Not written: `EVAL_ONCE` on a global class across threads and roots. It needs phase 1.
@@ -141,12 +169,14 @@ A general fix to `EVAL_ONCE`, not related to the global cache: it changes every 
 - **Its own lock.** The global cache is always shared, so it needs a mutex of its own, taken for creating, loading and
   evicting an object. The rule in `btraitable_processor.h` holds here too: never wait for a mutex while holding the GIL.
   A lazy load runs Python, so two threads can otherwise load the same object at once.
-  - **From the prototype: the lock isn't enough.** A thread in another tree takes its own tree's mutex to read, not the
+  - **From the prototype: the mutex isn't enough.** A thread in another tree takes its own tree's mutex to read, not the
     global cache's, so it read an object that was half loaded and got a trait's default. The object is marked while it
     loads (a lazy-load flag), and a reader that meets the mark waits on the global cache's mutex.
-  - **A root's global cache has a mutex too** (item 4). The prototype gave it none, as the root's tree has one when it is
-    shared. But that one is taken by a read or a write in the tree; making an object, and `reload()`, run under a
-    processor on the global cache itself, and take its mutex.
+  - **A `GlobalCache` always has a mutex,** a root's too (item 4). The prototype gave a root's none, as the root's tree
+    has one when it is shared. But that one is taken by a read or a write in the tree; making an object, and `reload()`,
+    run under a processor on the global cache itself, and take its mutex.
+    - It owns its mutex. `XCache::share()` allocates one that is never freed: that would leak one per `create_root()`.
+    - `XCache::clear()` rebuilds the cache in place: it keeps the mutex, and doesn't allocate a second.
   - `XCache::export_nodes` refuses a cache that has no parent. A default cache gets one, so it must refuse that too.
 - **Where values live.** As today: what an object is created or loaded with is on its origin cache, now shared by all threads;
   what is set or computed later is in the current cache. Two consequences:
@@ -158,9 +188,8 @@ A general fix to `EVAL_ONCE`, not related to the global cache: it changes every 
 - **`EVAL_ONCE` on a global class** is kept on the global cache, so it's computed once per process, or once per root. Since
   phase 0 its getter runs there too: it sees no graph's or scenario's values.
 - **No scope is the global cache,** so a global object is always used below its own scope, off-graph too (from the
-  prototype): `is_set()` is false for what it was made or loaded with, a `READ_ONLY` trait can be given a what-if value,
-  and `evict_from_cache()` is refused. Phase 0 shows the same for a `default_cache` object in a graph, where
-  `with DEFAULT_CACHE():` is the way out. Here the way out would be pending decision 1 (see pending decision 2).
+  prototype). `evict_from_cache()` is refused everywhere until pending decision 1, `READ_ONLY` is open issue 3, and
+  `is_set()` is open issue 2.
 - **One store per process for these classes.** An object is loaded once, from the store that is current at its first use, and
   every thread then sees it. Test isolation must clear the global cache.
 - **Memory.** Global objects are never freed. Fine for reference data; not for quotes, curves or instruments.
@@ -270,7 +299,7 @@ A general fix to `EVAL_ONCE`, not related to the global cache: it changes every 
 ## Order of work
 
 0. Phase 0, built: the fixes, the parameter's name, `EvalOnceProc`. Kernel and core together.
-1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, `m_root`, the lock.
+1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, `m_root`, the mutex.
 2. Core: `existing_instances_by_filter`, test isolation.
 3. fin-base, xxcommon and core: mark the classes. xx-fin-domain: remove the graph workarounds.
 4. Phase 2: `@cache` in the kernel, the audit, the remaining workarounds.
@@ -287,6 +316,8 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
 - A root gets its own global cache from the start. Phase 2 is everything that comes with moving `@cache` to C++.
 - Phase 0 (prep) comes before phase 1: the existing issues found while prototyping it, the parameter's new name, and the
   `EVAL_ONCE` getter change, which is not related to the global cache (2026-12-20).
+- `evict_from_cache()` and `READ_ONLY` work as designed below an object's scope (2026-12-20). The evict message says
+  "the scope that made it"; "the scope it lives in" would be accurate for a `global_cache` object.
 - `VaultUser` is global.
 - `f.value` and `f.cache` are settled with the move of `@cache` to C++.
 - A memoized value is looked into for traitables by a recursive check of containers (item 6). Not taken: a declaration
@@ -300,18 +331,10 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      it, which may be inside a scenario. It should outlive the scenario, and be the same object for everyone. Today it is made
      in the scenario's cache, and `save()` is refused there ("only a ScenarioResult may be saved inside a Scenario").
    - Use case: editing a global object for all threads, e.g. a new holiday in a calendar.
-   - Use case, from the prototype: it is the only scope a global object lives in, so the only one where `is_set()` tells
-     what it was made or loaded with, where a `READ_ONLY` trait is refused, and where it can be evicted. Today
-     `DEFAULT_CACHE()` is that scope for a `default_cache` object. So phase 1 needs it, or loses those three.
-2. **`is_set()`, `READ_ONLY` and `evict_from_cache()` for an object that lives above the scope that made it** (0a): a
-   `default_cache` object made in a graph today, every global object in phase 1.
-   - As it is: the three follow the scope the object lives in. In a graph they behave as for any object made outside it.
-   - Proposed: keep that rule, and rely on the scope the object lives in (`DEFAULT_CACHE()`, then decision 1). The UI
-     relies on `is_set()` meaning "set in this scope", a `READ_ONLY` what-if below an object's scope is documented, and
-     the refusal to evict from a scope below is tested.
-   - The other way: for a class marked `global_cache`, treat every scope as the object's own for these three. Not built.
+   - Use case, from the prototype: it is the only scope a global object lives in, so the only one where it could be
+     evicted, and where a `READ_ONLY` trait would be refused (open issue 3).
 
-**Open issue, to be discussed next**
+**Open issues, to be discussed next**
 
 1. **What may a global object refer to?**
    - The plan had a check at class definition: a kept trait (stored, `ID` / `ID_LIKE`, `EVAL_ONCE`) of a global class must be of
@@ -351,3 +374,32 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      - The object is now loaded into the upper cache though its class isn't global, and stays there. For the global cache
        that means objects of any class reached from a global one are never freed (item 2, "Memory").
    - The class-level check stays withdrawn.
+2. **`is_set()` below an object's scope.** It looks in the current cache only, and an imported node doesn't count as set,
+   so it is false for an object made outside a graph and for a `global_cache` object made in one.
+   - IAP: a bug. It should look for nodes as `get_value` does, and ignore the imported flag; `export_nodes` might then
+     have to skip imported nodes.
+   - A narrower way to the same result: change the processor's `is_set` only, not `BasicNode::is_set()`. The current
+     cache's node decides, otherwise the nearest set-or-invalid node above; nothing is created or imported.
+     `export_nodes` and the import walk are then untouched.
+   - To settle: whether `is_set()` loads a lazy reference first, as `get_value` does; and whether `is_valid()` changes
+     with it.
+   - Checked on trial builds, 2026-12-20; none is kept:
+     - The three `ui_10x` tests that assert `not is_set(...)` don't depend on the current meaning. Two ask about a
+       computed trait of an object made in the current scope (`test_text_edit_focus_out.py`, `test_qt_text_edit.py`).
+       The third asks, in the scope the object lives in, about an edit staged in a scope below
+       (`traitable_editor_track_changes_tests.py`). In none is anything set above the current cache. Their four modules,
+       Rio and Qt6, pass either way, and `core_10x/unit_tests` shows nothing new.
+     - The narrower way as worded answers true before a graph reads the trait, and false after: the graph's own node is
+       then an imported copy, which `BasicNode::is_set()` doesn't count. With an imported node passed over
+       (`find_set_or_invalid_node_in_parents` from the current cache, as `id_trait_is_set` does) it answers true both
+       times.
+     - With the imported flag ignored, `export_nodes` does have to skip imported nodes. As it is, a list that a staging
+       scope had only read was sent up as a copy, and what was computed from it above was computed again. No test
+       catches that.
+3. **`READ_ONLY` traits on a `global_cache` class.** No scope is the global cache, so in phase 1 such a trait could be given
+   a what-if value in every scope, off-graph too: it would look as if `READ_ONLY` didn't work. Proposed for discussion:
+   refuse a `READ_ONLY` trait on a `global_cache` class when the class is defined. A `GLOBAL_CACHE()` scope (pending
+   decision 1) would be the alternative.
+   - Checked 2026-12-20: `Calendar`, `FinCalendar`, `Ccy`, `CcyCross`, `VaultUser` and `MktConventions` have no `READ_ONLY`
+     trait, and no class declares one in `core_10x`, `xxcommon`, `xx_fin`, `infra_10x` or `ui_10x` outside their tests.
+     xx-fin-domain is not checked.

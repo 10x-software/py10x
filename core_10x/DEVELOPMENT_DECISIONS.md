@@ -16,17 +16,30 @@ follows.
 **Decided 2026-12-20, phase 0: prep.** What doesn't need the global cache comes first: the existing issues found while
 prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change. As built:
 
-- Four existing issues are fixed. A load that starts outside a read or a write takes the tree's lock. `load()` and
-  `load_many()` load an object that is still to load in its origin cache. `existing_instance()` sets the ID values of
-  its lookup in the origin cache. An ID trait can't be changed in any scope.
+- Four existing issues are fixed. A load that starts outside a read or a write holds the tree's mutex
+  (`XCache::mutex()`). `load()` and `load_many()` load an object that is still to load in its origin cache.
+  `existing_instance()` sets the ID values of its lookup in the origin cache. An ID trait can't be changed in any scope.
 - A class parameter `global_cache = True` replaces `default_cache = True`, with no alias. In phase 0 it is the name only:
   the objects stay on the default cache.
 - An `EVAL_ONCE` getter runs in its object's origin cache. This is a general fix to `EVAL_ONCE`, not related to the global
   cache: before, the getter ran under the processor that read the trait first, so its value could hold an object of that
   graph.
-- Not changed, and to decide: `is_set()`, a `READ_ONLY` trait and `evict_from_cache()` follow the scope an object lives
-  in. For a `default_cache` object that is `DEFAULT_CACHE()`, not the graph that made it, where the three behave as for
-  any object made outside the graph.
+- `evict_from_cache()` and `READ_ONLY` work as designed below an object's scope: the first is refused, the second can
+  be given a what-if value. A `default_cache` object made in a graph lives in the default cache, so the graph is below
+  its scope; inside `with DEFAULT_CACHE():` both behave as in the object's own scope. The evict message says "the scope
+  that made it"; "the scope it lives in" would be accurate for a `global_cache` object.
+
+**Planned in phase 0, not built.** One function fills an object from what the store returned, for the lazy load,
+`reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
+origin cache for an object still to load, the current cache for a refresh. The lazy path takes the mutex before it
+clears `LOAD_REQUIRED`, and holds it through `load_data` and the fill. The revision is set before the traits.
+
+**Open, to be discussed.** The plan's open issues 2 and 3 have the detail.
+
+- `is_set()` below an object's scope looks in the current cache only, and an imported node doesn't count as set. IAP: a
+  bug; it should look for nodes as `get_value` does.
+- `READ_ONLY` traits on a `global_cache` class: no scope is the global cache, so in phase 1 such a trait could be given
+  a what-if value in every scope. Proposed: refuse one when the class is defined.
 
 **Decided, phase 1: the global cache.**
 
