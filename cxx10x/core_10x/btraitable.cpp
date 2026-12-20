@@ -565,10 +565,11 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     const auto rev = cls->get_field(serialized_data, BNucleus::REVISION_TAG());
     const auto obj = py_obj.cast<BTraitable*>();
 
-    //-- An object still to load is loaded where a lazy load would do it: in its origin cache, with the threads of a shared
-    //-- tree waiting. Loaded into the current scope, its values would be gone with it, and the object would count as loaded.
+    //-- An object still to load is loaded in its origin cache, as a lazy load would do. Loaded into the current scope, its
+    //-- values would be gone with it, and the object would count as loaded.
     const auto to_load = obj->lazy_load_flags() & XCache::LOAD_REQUIRED;    //-- first: it may move the object to the cache above
     const auto origin_cache = obj->origin_cache();
+    //-- LOAD_REQUIRED is cleared before the values are set: under the mutex no other thread of a shared tree sees the object in between
     const ProcLock lock(origin_cache->mutex());
     std::optional<BTraitableProcessor::Use> in_origin_cache;
     if (const auto current = ThreadContext::current_traitable_proc(); to_load && origin_cache != current->cache())
