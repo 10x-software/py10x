@@ -383,6 +383,11 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      `export_nodes` and the import walk are then untouched.
    - To settle: whether `is_set()` loads a lazy reference first, as `get_value` does; and whether `is_valid()` changes
      with it.
+   - Either way, `BTraitableProcessor::id_trait_is_set` (0a) is then the same lookup as `is_set`, and goes: the ID check
+     and `deserialize_traits` call `is_set` again, as before phase 0 (a trial build passes their tests). Not with the
+     narrower way as worded, where an ID trait could be changed once the graph has read it.
+   - An ID trait of a lazy reference that isn't loaded yet can be changed today: nothing is set anywhere, so the check
+     passes, and the set then loads the object and overwrites the trait. An `is_set()` that loads first would refuse it.
    - Checked on trial builds, 2026-12-20; none is kept:
      - The three `ui_10x` tests that assert `not is_set(...)` don't depend on the current meaning. Two ask about a
        computed trait of an object made in the current scope (`test_text_edit_focus_out.py`, `test_qt_text_edit.py`).
