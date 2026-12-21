@@ -38,21 +38,24 @@ changed below its object's scope. Both load a lazy reference first, as a read do
 before its object is loaded either. A scope below one on the graph now sees a value as that scope does, changed in place
 there included: it follows from the `is_set()` fix.
 
-**Decided for phase 0 by IAP, 2026-12-21, not built.** `is_set()` takes a trait name, as `is_valid()` does, and a new
-`is_trait_set()` takes a trait, as `is_trait_valid()` does. Every `is_set(trait)` changes.
+**Decided for phase 0 by IAP, 2026-12-21, and built.** `is_set()` takes a trait name, as `is_valid()` does, and a new
+`is_trait_set()` takes a trait, as `is_trait_valid()` does. Every `is_set(trait)` changed.
 
 **Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A mutex on every cache, in place of the one kept at the
-top cache (`m_root`), which goes away. `share()` makes a mutex on the shared cache and on every cache above it. The
-operations that take `ProcLock` today hold their own cache's mutex, and a lookup in the caches above takes each one's
-mutex for the lookup only. Scopes below a shared one then stop taking turns, and the global cache needs no mutex of
-another kind.
+top cache (`m_root`), which goes away. The driver is the global cache: it is above every cache of every thread, and with
+one mutex kept at the top, every read and write in every scope would lock the global cache's. `share()` makes a mutex
+on the shared cache and on every cache above it. The operations that take `ProcLock` today hold their own cache's mutex,
+and a lookup in the caches above takes each one's mutex for the lookup only. Scopes below a shared one also stop taking
+turns.
 
 - Decided 2026-12-21: no read-write mutex, a plain recursive one. A node lookup doesn't switch to Python code, so under
   the GIL no two lookups can run at once.
 - Decided 2026-12-21: the mutexes above are taken for the lookup only. Held for the whole operation, they would make the
   scopes below a shared one take turns again. A getter below a shared scope may then see the caches above at two
   different moments.
-- To settle, in the plan's 0f: the order of the locks.
+- To settle, in the plan's 0f: a thread that holds a cache's mutex and asks for one that is not above it, e.g. by
+  entering another shared processor inside a getter. It deadlocks today already, between two threads that each enter
+  the other's shared graph; with 0f there are more ways. Refuse such a lock, or allow it and document it.
 
 **Open, to be discussed.** The plan's open issues 3 and 4, and its pending decision 1, have the detail.
 
@@ -65,7 +68,7 @@ another kind.
   mutex before those of the caches below, the reverse of the order phase 1 needs (the current processor's mutex first,
   then the global cache's). `evict_from_cache()` then stays refused for them. Ingesting a quote inside a scenario is not
   a use case for it: decided, it is not to be done.
-- The order of the two mutexes in phase 1, and Python code that breaks it: a setter of a global object runs with the
+- The order of the mutexes in phase 1, and Python code that breaks it: a setter of a global object runs with the
   global cache's mutex held, and may enter a shared processor. IAP proposes that taking a mutex raises if the thread holds
   a global cache's mutex and not the one it asks for.
 

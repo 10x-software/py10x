@@ -42,9 +42,8 @@ a root's own global cache                 made by create_root(), freed with it
 
 ## Phase 0: prep
 
-What doesn't need the global cache, done first so that phase 1 is only the global cache. Four parts are built (0a, 0b,
-0c, 0e). Each stands on its own, and none changes where an object lives. 0d and 0g are decided and not built; 0f is
-proposed.
+What doesn't need the global cache, done first so that phase 1 is only the global cache. Five parts are built (0a, 0b,
+0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built; 0f is proposed.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -177,6 +176,11 @@ above it, and for a `global_cache` object made in it.
 Proposed by IAP and AMD, 2026-12-21. Today a cache and all the caches above and below it have one mutex, kept at `m_root`,
 the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`).
 
+**Why: the global cache.** In phase 1 the global cache is above every cache of every thread, and it is always shared. With
+the mutex kept at the top cache, every read and write in every scope of every thread would lock the global cache's
+mutex, and all threads would take turns. With a mutex on every cache, an operation locks its own cache, and the global
+cache only to look into it or to load into it.
+
 1. `m_root` goes away.
 2. `share()` makes a mutex on the shared cache and on every cache above it, up to the top one, where there is none yet.
 3. The mutex stays a plain recursive one: not a read-write mutex, as first proposed (decided, IAP, 2026-12-21). A node
@@ -189,20 +193,27 @@ the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`
 
 **What it gives.**
 
-- Scopes below a shared one that share nothing with each other stop taking turns: each holds its own cache's mutex, and
-  takes the ones above only to look into them.
-- Phase 1 needs no `m_root` that stops below the global cache, and no second mutex: the global cache has the mutex of its
-  own cache, as any shared one. A thread below takes it to look into it, and holds it to load into it.
+- Phase 1 keeps the global cache's mutex for the global cache: a thread takes it to look into the global cache, and
+  holds it to load into it. No `m_root` has to stop below the global cache.
+- Before that, scopes below a shared one that share nothing with each other stop taking turns: each holds its own
+  cache's mutex, and takes the ones above only to look into them.
 
 **To settle,** from reading the kernel against it (2026-12-21):
 
 - **The mutex stays recursive.** A getter reads other traits under the same processor, and may enter a scope below and
   look up through the cache whose mutex it holds. Waiting for it must release the GIL, as `ProcLock` does.
-- **The order of the locks.** An operation holds the mutex of its cache and takes those of the caches above: always
-  upward. A getter that runs in a cache with a mutex and enters a shared scope below takes them downward. With another
-  thread at work in that scope, looking upward, the two wait for each other. Today they can't: it is one mutex. The lock
-  that fails (phase 1, "The order of the two mutexes") would have to be general: no lock on a cache below one the thread
-  holds.
+- **The order of the locks.** An operation holds the mutex of its cache, and takes those of the caches above for a
+  lookup: always upward, one at a time. What can deadlock is a thread that holds a cache's mutex and asks for one that
+  is not above that cache: by a getter that enters, with `get_shared()`, a shared processor below its own cache, beside
+  it, or another thread's. Another thread that holds that one, and asks for the first, then waits for it for good.
+  - It deadlocks today already, between caches with different mutexes: two threads, each in a getter of its own shared
+    graph, each entering the other's with `get_shared()` (checked 2026-12-21).
+  - With 0f there are more ways: a getter in a cache that enters a shared processor below it, which today has the same
+    mutex, e.g. a getter in a thread's default cache that enters a shared graph made from it.
+  - To decide: refuse such a lock, or allow it and document it. Refusing is the lock that fails (phase 1, "The order of
+    the mutexes") in general form: it raises if the thread holds a mutex and asks for one of a cache not above. It needs
+    the kernel to keep, per thread, the caches whose mutexes it holds, and it fails every time, even when no other
+    thread is in the way.
 - **The mutexes above are taken for the lookup only** (decided, IAP, 2026-12-21).
   - Why: held for the whole operation, they would make the scopes below a shared one take turns again, as today. With
     the read-write mutex first proposed there was a second reason: a getter that held a read lock on a cache and then
@@ -219,20 +230,21 @@ the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`
   that stays as built, brief when there is nothing to load.
 - **Cost.** One lock for each cache above that has a mutex, at every lookup. Today it is one lock for an operation.
 
-### 0g. `is_set()` takes a trait name, and `is_trait_set()` a trait (decided, not built)
+### 0g. `is_set()` takes a trait name, and `is_trait_set()` a trait (built)
 
-Decided by IAP, 2026-12-21. Today `is_set()` takes a trait, and `is_valid()` a trait name, with `is_trait_valid()` for a
-trait. After it, the two pairs match each other, and `get_value()` / `get_trait_value()` and `invalidate_value()` /
+Decided by IAP, 2026-12-21. `is_set()` took a trait, and `is_valid()` a trait name, with `is_trait_valid()` for a trait.
+Now the two pairs match each other, and `get_value()` / `get_trait_value()` and `invalidate_value()` /
 `invalidate_trait_value()`: `is_set(name)` and `is_trait_set(trait)`, `is_valid(name)` and `is_trait_valid(trait)`.
 
 - Kernel: `BTraitable::is_set_s(name)` and `is_set_t(trait)`, bound as `is_set` and `is_trait_set`, as `is_valid_s` and
-  `is_valid_t` are.
-- Breaking: every `is_set(trait)` changes. In this tree: `TraitableHeir.serialize_object` (`core_10x/traitable_heir.py`),
+  `is_valid_t` are. `is_set()` given a trait raises `TypeError`, and so does a name that isn't a trait.
+- Breaking: every `is_set(trait)` changed. In this tree: `TraitableHeir.serialize_object` (`core_10x/traitable_heir.py`),
   and tests: `core_10x/unit_tests/test_traitable.py`, `cxx10x/core_10x/tests/test.py`,
   `ui_10x/testlib/traitable_editor_track_changes_tests.py`, `ui_10x/rio/unit_tests/test_text_edit_focus_out.py`,
   `ui_10x/qt6/unit_tests/test_qt_text_edit.py` and `xx_fin/xxfin/unit_tests/test_fin_calendar.py`. xx-fin-domain is not
   checked. `TraitableWrapper` (`ui_10x/trait_editor.py`) has its own `is_valid(trait)`, which calls `is_trait_valid()`,
   and no `is_set()`.
+  `TraitableHeir` takes `is_trait_set()`; the tests take names.
 - `CHANGELOG.md`, under "Changed", breaking.
 
 ### Tests for phase 0
@@ -245,6 +257,7 @@ trait. After it, the two pairs match each other, and `get_value()` / `get_trait_
   An ID trait below its object's scope, and of an object not loaded yet (0e); `is_set()` and `is_valid()` in each kind of
   scope with its own cache, and on an object not loaded yet; a nested scope that sees its parent scope's value.
 - `core_10x/unit_tests/test_export_nodes.py`: a value only read in a staging scope is not exported.
+- `core_10x/unit_tests/test_traitable.py`: `is_set()` by name and `is_trait_set()` by trait (0g).
 - `core_10x/unit_tests/test_evict_from_cache.py`: a handle to an object of the scope above, made in a scope below: its
   eviction is refused. Made after that scope has read the object, it should be too: an expected failure, until open
   issue 4.
@@ -275,17 +288,15 @@ trait. After it, the two pairs match each other, and `get_value()` / `get_trait_
 
 **What needs care:**
 
-- **`XCache::m_root`.** It is the top of a cache's parent chain, and `share()` puts the mutex there: `XCache::mutex()` is
-  `m_root`'s, so the caches with the same `m_root` have one mutex. With the global cache on top of everything, every
-  cache would have the same `m_root`, and every read and write of every thread would take the mutex of one shared
-  processor. `m_root` must stop below the global cache: a cache whose parent is a `GlobalCache` is its own `m_root`.
-  `ThreadContext::end_of_thread` relies on the same mutex to tell that a thread's default cache is shared.
-  With 0f there is no `m_root`, and this bullet goes: the global cache has its own cache's mutex.
-- **Its own mutex.** The global cache is always shared, so it needs a mutex of its own, taken for creating, loading and
-  evicting an object. The rule in `btraitable_processor.h` holds here too: never wait for a mutex while holding the GIL.
+- **A mutex on every cache (0f).** With the mutex kept at `m_root`, the top of a cache's parent chain, every read and write
+  of every thread would lock the global cache's: phase 0 gives every cache a mutex of its own (0f).
+  `ThreadContext::end_of_thread` uses the mutex to tell that a thread's default cache is shared: it then asks the
+  default cache's own.
+- **The global cache's mutex.** The global cache is always shared, so its mutex always exists, taken for creating, loading
+  and evicting an object. The rule in `btraitable_processor.h` holds here too: never wait for a mutex while holding the GIL.
   A lazy load runs Python, so two threads can otherwise load the same object at once.
-  - **A reader waits for a load on the global cache's mutex, with no mark.** Below the global cache a read holds another
-    mutex, or none. The prototype read `LOAD_REQUIRED` before it took the mutex, so a thread reading through a handle
+  - **A reader waits for a load on the global cache's mutex, with no mark.** A read below the global cache holds its own
+    cache's mutex, or none. The prototype read `LOAD_REQUIRED` before it took the mutex, so a thread reading through a handle
     that another thread was loading found the flag cleared, didn't wait, and got a trait's default; the prototype marked
     the object while it loaded. Since phase 0 the mutex is taken before the flag is read, and that is enough: checked on
     the prototype without the mark, 2026-12-20. Two things follow for phase 1:
@@ -293,16 +304,17 @@ trait. After it, the two pairs match each other, and `get_value()` / `get_trait_
       loads, its store read included.
     - `lazy_load_flags()` may move an object to the cache above after the mutex was taken. The mutex held must be the
       one of the cache the object is loaded into: below the global cache they differ.
-  - **The order of the two mutexes: the current processor's first, then the global cache's** (IAP, 2026-12-20), or two
+  - **The order of the mutexes: the current processor's first, then the global cache's** (IAP, 2026-12-20), or two
     threads that take them in opposite orders wait for each other. With 0f it is the order of every cache: upward.
     - A read or a write has that order already: it holds its processor's mutex, and takes the origin cache's inside.
     - What takes the origin cache's mutex with no read or write around it takes it alone today: `reload()`,
       `id_trait_values()`, `load()` and `load_many()`, and a constructor or an `existing_instance()`, which run under a
       processor on the origin cache. Each must take the current processor's mutex first. Otherwise, with the global
       cache's held, what it then touches in its own thread's caches takes theirs second.
-    - Before phase 1 there is nothing to do: the two are the same mutex.
-    - No processor on the global cache may be entered explicitly: its own mutex is the global cache's, so there is none to
-      take first (pending decision 1).
+    - Until 0f is built there is nothing to do: it is one mutex. With 0f it holds for every cache (0f, "The order of the
+      locks").
+    - No processor on the global cache may be entered explicitly: the mutex of its cache is the global cache's, so there
+      is none to take first (pending decision 1).
     - Python code can still break the order. A setter of a global object runs with the global cache's mutex held:
       `initialize()` sets under a processor on it. If the setter enters a shared processor (`get_shared`) and reads or
       loads there, it takes that processor's mutex second. So can `load_data`, or a deserializer, during a load into the
@@ -441,7 +453,7 @@ trait. After it, the two pairs match each other, and `get_value()` / `get_trait_
 ## Order of work
 
 0. Phase 0, built: the fixes, the parameter's name, `EvalOnceProc`. Kernel and core together.
-1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, `m_root`, the mutex.
+1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, and its mutex.
 2. Core: `existing_instances_by_filter`, test isolation.
 3. fin-base, xxcommon and core: mark the classes. xx-fin-domain: remove the graph workarounds.
 4. Phase 2: `@cache` in the kernel, the audit, the remaining workarounds.
@@ -475,8 +487,8 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      evicted, and where a `READ_ONLY` trait would be refused (open issue 3).
    - **Proposed (IAP, 2026-12-20): no such scope.** The global cache is only written implicitly, by the nodes of
      `global_cache` objects: what they are made or loaded with. And a scope on the global cache would take its mutex
-     first and the mutexes of the caches below second, the reverse of the order above (item 2, "Its own mutex"): a
-     deadlock. To discuss. If so:
+     first and the mutexes of the caches below second, the reverse of the order above (item 2, "The order of the
+     mutexes"): a deadlock. To discuss. If so:
      - `evict_from_cache()` stays refused for a global object, in every scope.
      - Open issue 3 has one option left: refuse a `READ_ONLY` trait on a `global_cache` class.
      - A global object edited for all threads needs another answer.
