@@ -1284,7 +1284,7 @@ def test_id_trait_set():
     assert x.x == 1
 
 
-@pytest.mark.xfail(reason = 'the ID check asks is_set(), which looks in the current cache only: docs/global_cache_plan.md, open issue 2', strict = True)
+@pytest.mark.xfail(reason = 'the ID check asks is_set(), which looks in the current cache only: docs/global_cache_plan.md, 0e', strict = True)
 def test_an_id_trait_cannot_be_changed_below_its_objects_scope():
     class X(Traitable):
         x: int = RT(T.ID)

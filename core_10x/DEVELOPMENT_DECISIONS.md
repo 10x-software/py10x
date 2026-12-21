@@ -30,6 +30,11 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
 origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
 
+**Decided for phase 0 by IAP and AMD, 2026-12-21, not built.** `is_set()` below an object's scope is a bug: it looks in
+the current cache only, and an imported node doesn't count as set, so in a scope with its own cache it is false for an
+object made above it. The ID check asks `is_set()`, so an ID trait can be changed below its object's scope; the fix
+closes that too. Which way, and whether `is_set()` loads a lazy reference first, are to settle (the plan's 0e).
+
 **Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A read-write mutex on every cache, in place of the one
 kept at the top cache (`m_root`), which goes away. `share()` makes a mutex on the shared cache and on every cache above
 it. The operations that take `ProcLock` today are writers, and a lookup in the caches above takes a read lock on each.
@@ -41,11 +46,8 @@ Scopes below a shared one then stop taking turns, and the global cache needs no 
 - To settle, in the plan's 0f: whether the mutex needs a read mode at all, now that two lookups never overlap under the
   GIL; a mutex that stays recursive for the writing thread; and the order of the locks.
 
-**Open, to be discussed.** The plan's open issues 2, 3 and 4, and its pending decision 1, have the detail.
+**Open, to be discussed.** The plan's open issues 3 and 4, and its pending decision 1, have the detail.
 
-- `is_set()` below an object's scope looks in the current cache only, and an imported node doesn't count as set. IAP: a
-  bug; it should look for nodes as `get_value` does. The ID check asks `is_set()`, so an ID trait can be changed below
-  its object's scope: to be fixed with it. Once settled, the fix is 0e of phase 0.
 - `READ_ONLY` traits on a `global_cache` class: no scope is the global cache, so in phase 1 such a trait could be given
   a what-if value in every scope. Proposed: refuse one when the class is defined.
 - A handle made in a scope that has read an object of the scope above belongs to that scope, not to the one the object

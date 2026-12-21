@@ -43,8 +43,7 @@ a root's own global cache                 made by create_root(), freed with it
 ## Phase 0: prep
 
 What doesn't need the global cache, done first so that phase 1 is only the global cache. Three parts are built (0a, 0b,
-0c). Each stands on its own, and none changes where an object lives. A fourth, 0d, is not built. The fix of `is_set()`
-will be 0e, once open issue 2 is settled. A read-write mutex on every cache is proposed as 0f.
+0c). Each stands on its own, and none changes where an object lives. 0d and 0e are decided and not built; 0f is proposed.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -73,10 +72,10 @@ All three were in the kernel before phase 0. They show when an object's origin c
 what-if value: both are deliberate. A `default_cache` object made in a scope with its own cache lives in the default cache,
 so that scope is below the object's own, as it is for any object made above it. Inside `with DEFAULT_CACHE():` both behave
 as in the object's own scope.
-`is_set()` is also unchanged, and is open issue 2.
+`is_set()` is also unchanged here: its fix is 0e.
 
-**Found, and left for open issue 2:** an ID trait can be changed in a scope below its object's, as a what-if, and the
-object then disagrees with its ID. The check asks `is_set()`, so it has that issue's cause, and is fixed with it.
+**Found, and left for 0e:** an ID trait can be changed in a scope below its object's, as a what-if, and the object then
+disagrees with its ID. The check asks `is_set()`, so it has that bug's cause, and is fixed with it.
 
 ### 0b. `global_cache` replaces `default_cache` as the class parameter: the name only
 
@@ -130,6 +129,40 @@ do the fill for all three.
   current scope.
 - **Order.** The function sets the revision before the traits. `_reload` does so today. `deserialize_object` sets the
   traits first, so only it changes.
+
+### 0e. `is_set()` looks for a node as `get_value` does (decided, not built)
+
+Decided by IAP and AMD, 2026-12-21: `is_set()` below an object's scope is a bug, fixed in phase 0. It looks in the current
+cache only, and an imported node doesn't count as set, so in a scope with its own cache it is false for an object made
+above it, and for a `global_cache` object made in it.
+
+- IAP's way: it should look for nodes as `get_value` does, and ignore the imported flag; `export_nodes` might then
+  have to skip imported nodes.
+- A narrower way to the same result: change the processor's `is_set` only, not `BasicNode::is_set()`. The current
+  cache's node decides, otherwise the nearest set-or-invalid node above; nothing is created or imported.
+  `export_nodes` and the import walk are then untouched.
+- To settle: which of the two ways; whether `is_set()` loads a lazy reference first, as `get_value` does; and whether
+  `is_valid()` changes with it.
+- **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
+  `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
+  (0a). A change of `is_set()` closes that, with no change to the two callers: on a trial build of the narrower way,
+  with an imported node passed over, `test_an_id_trait_cannot_be_changed_below_its_objects_scope` passes; it is an
+  expected failure until 0e. IAP's way was not tried for it. The narrower way as worded would not do: an ID trait
+  could be changed once a `GRAPH_ON()` scope has read it.
+- An ID trait of a lazy reference that isn't loaded yet can be changed today: nothing is set anywhere, so the check
+  passes, and the set then loads the object and overwrites the trait. An `is_set()` that loads first would refuse it.
+- Checked on trial builds, 2026-12-20; none is kept:
+  - The three `ui_10x` tests that assert `not is_set(...)` don't depend on the current meaning. Two ask about a
+    computed trait of an object made in the current scope (`test_text_edit_focus_out.py`, `test_qt_text_edit.py`).
+    The third asks, in the scope the object lives in, about an edit staged in a scope below
+    (`traitable_editor_track_changes_tests.py`). In none is anything set above the current cache. Their four modules,
+    Rio and Qt6, pass either way, and `core_10x/unit_tests` shows nothing new.
+  - The narrower way as worded answers true before a `GRAPH_ON()` scope reads the trait, and false after: that
+    scope's own node is then an imported copy, which `BasicNode::is_set()` doesn't count. With an imported node passed over
+    (`find_set_or_invalid_node_in_parents` from the current cache) it answers true both times.
+  - With the imported flag ignored, `export_nodes` does have to skip imported nodes. As it is, a list that a staging
+    scope had only read was sent up as a copy, and what was computed from it above was computed again. No test
+    catches that.
 
 ### 0f. A read-write mutex on every cache, in place of the one at `m_root` (proposed, not built)
 
@@ -187,7 +220,7 @@ the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`
 - `core_10x/unit_tests/test_lazy_ref_double_load.py`: `load()` and `load_many()` of an object still to load above, of a
   `global_cache` class, and of an object already loaded above.
 - `core_10x/unit_tests/test_traitable.py`: `existing_instance()` of a `global_cache` class in a scope with its own cache.
-  An ID trait below its object's scope is there as an expected failure, until open issue 2.
+  An ID trait below its object's scope is there as an expected failure, until 0e.
 - `core_10x/unit_tests/test_evict_from_cache.py`: a handle to an object of the scope above, made in a scope below: its
   eviction is refused. Made after that scope has read the object, it should be too: an expected failure, until open
   issue 4.
@@ -272,7 +305,7 @@ the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`
   phase 0 its getter runs there too: it sees no what-if value of the scope that reads it.
 - **No scope is the global cache,** so a global object is always used below its own scope, in a thread's default cache
   too (from the prototype). `evict_from_cache()` is refused everywhere until pending decision 1, and for good if that is settled as
-  proposed. `READ_ONLY` is open issue 3, and `is_set()` is open issue 2.
+  proposed. `READ_ONLY` is open issue 3, and `is_set()` is fixed in phase 0 (0e).
 - **One store per process for these classes.** An object is loaded once, from the store that is current at its first use, and
   every thread then sees it. Test isolation must clear the global cache.
 - **Memory.** Global objects are never freed. Fine for reference data; not for quotes, curves or instruments.
@@ -464,35 +497,7 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      - The object is now loaded into the upper cache though its class isn't global, and stays there. For the global cache
        that means objects of any class reached from a global one are never freed (item 2, "Memory").
    - The class-level check stays withdrawn.
-2. **`is_set()` below an object's scope.** It looks in the current cache only, and an imported node doesn't count as set,
-   so in a scope with its own cache it is false for an object made above it, and for a `global_cache` object made in it.
-   - IAP: a bug. It should look for nodes as `get_value` does, and ignore the imported flag; `export_nodes` might then
-     have to skip imported nodes.
-   - A narrower way to the same result: change the processor's `is_set` only, not `BasicNode::is_set()`. The current
-     cache's node decides, otherwise the nearest set-or-invalid node above; nothing is created or imported.
-     `export_nodes` and the import walk are then untouched.
-   - To settle: whether `is_set()` loads a lazy reference first, as `get_value` does; and whether `is_valid()` changes
-     with it. Once settled, the fix is 0e of phase 0.
-   - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
-     `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
-     (0a). A change of `is_set()` closes that, with no change to the two callers: on a trial build of the narrower way,
-     with an imported node passed over, `test_an_id_trait_cannot_be_changed_below_its_objects_scope` passes; it is an
-     expected failure until then. IAP's way was not tried for it. The narrower way as worded would not do: an ID trait
-     could be changed once a `GRAPH_ON()` scope has read it.
-   - An ID trait of a lazy reference that isn't loaded yet can be changed today: nothing is set anywhere, so the check
-     passes, and the set then loads the object and overwrites the trait. An `is_set()` that loads first would refuse it.
-   - Checked on trial builds, 2026-12-20; none is kept:
-     - The three `ui_10x` tests that assert `not is_set(...)` don't depend on the current meaning. Two ask about a
-       computed trait of an object made in the current scope (`test_text_edit_focus_out.py`, `test_qt_text_edit.py`).
-       The third asks, in the scope the object lives in, about an edit staged in a scope below
-       (`traitable_editor_track_changes_tests.py`). In none is anything set above the current cache. Their four modules,
-       Rio and Qt6, pass either way, and `core_10x/unit_tests` shows nothing new.
-     - The narrower way as worded answers true before a `GRAPH_ON()` scope reads the trait, and false after: that
-       scope's own node is then an imported copy, which `BasicNode::is_set()` doesn't count. With an imported node passed over
-       (`find_set_or_invalid_node_in_parents` from the current cache) it answers true both times.
-     - With the imported flag ignored, `export_nodes` does have to skip imported nodes. As it is, a list that a staging
-       scope had only read was sent up as a copy, and what was computed from it above was computed again. No test
-       catches that.
+2. **`is_set()` below an object's scope.** Decided 2026-12-21: a bug, fixed in phase 0. See 0e.
 3. **`READ_ONLY` traits on a `global_cache` class.** No scope is the global cache, so in phase 1 such a trait could be given
    a what-if value in every scope, a thread's default cache too: it would look as if `READ_ONLY` didn't work. Proposed for discussion:
    refuse a `READ_ONLY` trait on a `global_cache` class when the class is defined. A `GLOBAL_CACHE()` scope (pending
