@@ -280,33 +280,39 @@ void BTraitableProcessor::end_using() const {
         ThreadContext::cache_pop();
 }
 
+//-- The node a get would take its value from, as this scope sees it: this cache's own, otherwise the one it would import from
+//-- the caches above. Nothing is created or imported.
+BasicNode* BTraitableProcessor::node_as_seen(const BTraitable* obj, const BTrait* trait) const {
+    const auto node = cache()->find_node(obj->tid(), trait);
+    return node ? node : cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait);
+}
+
+BasicNode* BTraitableProcessor::node_as_seen(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
+    const auto node = cache()->find_node(obj->tid(), trait, args);
+    return node ? node : cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait, args);
+}
+
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait);
+    const auto node = node_as_seen(obj, trait);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait, args);
+    const auto node = node_as_seen(obj, trait, args);
     return node != nullptr && node->is_valid();
 }
 
-//-- The node a get would take its value from, as this scope sees it: this cache's own, otherwise the one it would import from
-//-- the caches above. Nothing is created or imported.
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    auto node = cache()->find_node(obj->tid(), trait);
-    if (!node)
-        node = cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait);
+    const auto node = node_as_seen(obj, trait);
     return node != nullptr && node->is_set();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    auto node = cache()->find_node(obj->tid(), trait, args);
-    if (!node)
-        node = cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait, args);
+    const auto node = node_as_seen(obj, trait, args);
     return node != nullptr && node->is_set();
 }
 

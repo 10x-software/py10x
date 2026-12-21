@@ -1312,20 +1312,25 @@ class _SetBelowGlobal(_SetBelow, global_cache = True): ...
 
 
 @pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF, INTERACTIVE, Scenario], ids = ['GRAPH_ON', 'GRAPH_OFF', 'INTERACTIVE', 'Scenario'])
-def test_is_set_in_a_scope_with_its_own_cache_sees_what_a_get_would(scope):
+def test_is_set_and_is_valid_in_a_scope_with_its_own_cache_see_what_a_get_would(scope):
     obj         = _SetBelow(name = 'a', v = 1, _replace = True)
     v           = _SetBelow.trait('v')
+    items       = _SetBelow.trait('items')
     computed    = _SetBelow.trait('computed')
-    assert obj.computed == 7
-    with scope():
-        assert obj.is_set(v)            #-- set above
-        assert obj.v == 1
-        assert obj.is_set(v)            #-- and read here: on the graph, an imported copy
-        assert not obj.is_set(_SetBelow.trait('items'))
-        assert not obj.is_set(computed)
+    with GRAPH_ON():
+        assert obj.computed == 7        #-- computed above the scope: a get there computes it again
+        with scope():
+            assert obj.is_set(v) and obj.is_valid('v')        #-- set above
+            assert obj.v == 1
+            assert obj.is_set(v) and obj.is_valid('v')        #-- and read here: on the graph, an imported copy
+            assert not obj.is_set(items) and not obj.is_valid('items')
+            assert not obj.is_set(computed) and not obj.is_valid('computed')
 
-        made = _SetBelowGlobal(name = 'b', v = 1, _replace = True)
-        assert made.is_set(v)           #-- made here, on the default cache above
+            obj.invalidate_value('v')                       #-- invalid here, still set above
+            assert not obj.is_set(v) and not obj.is_valid('v')
+
+            made = _SetBelowGlobal(name = 'b', v = 1, _replace = True)
+            assert made.is_set(v) and made.is_valid('v')      #-- made here, on the default cache above
 
 
 def test_a_nested_scope_sees_its_parent_scopes_value():
