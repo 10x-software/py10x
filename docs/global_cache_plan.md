@@ -159,15 +159,23 @@ the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`
   thread at work in that scope, reading upward, the two wait for each other. Today they can't: it is one mutex. The lock
   that fails (phase 1, "The order of the two mutexes") would have to be general: no lock on a cache below one the thread
   holds.
-- **What a read lock is held for.** Held for the lookup alone, it only waits for a writer's operation to end: under the
-  GIL two lookups never overlap, so a plain recursive mutex would do the same. It is a read lock in earnest only if it is
-  held across Python code: the deep copy of an imported value, or the whole operation.
+- **A read lock is held for the lookup only** (decided, IAP, 2026-12-21).
+  - Why not for the whole operation: a getter that holds a read lock on a cache and then loads into it must upgrade to a
+    write lock, and two threads doing that wait for each other for good. That is the common case of one reference object
+    loading another, e.g. a getter that reads a `Ccy` and then its calendar, both on the global cache.
+  - What it gives: a load holds the write lock for its whole length, and takes it with no read lock held. A reader waits
+    for a load in progress, and for nothing else.
+  - What it gives up: a getter below a shared scope may see the caches above at two different moments. Today it sees one,
+    as it holds their mutex for its whole length.
+  - To settle with it: point 3. Under the GIL two lookups never overlap, so a plain recursive mutex on every cache would
+    do the same as a read-write one. The read mode would matter only for a lookup that runs Python code, such as the
+    deep copy of an imported value.
 - **Writes above the cache an operation is on** need the write lock there. A lazy load, `load()` and `load_many()` write
   the origin cache, and take its mutex since 0a. An `EVAL_ONCE` value is kept in the origin cache. `export_nodes()`
   writes the parent. A constructor sets the lazy-load flags in the origin cache, with no mutex today.
 - **`lazy_load_if_needed` takes the origin cache's mutex before it reads the flag** (0a), on every access. As a writer it
-  would shut out every reader of that cache each time. As a reader it has to become a writer to load, and read the flag
-  again.
+  would shut out every reader of that cache each time. As a reader, for the lookup of the flag only, it lets the read
+  lock go, takes the write lock to load, and reads the flag again.
 - **Which operations only read.** `is_valid()`, `is_set()` and `find_dependencies()`. A get writes its own cache: it
   makes the object's entry there, and on the graph the node.
 - **Cost.** One lock for each cache above that has a mutex, at every lookup. Today it is one lock for an operation.

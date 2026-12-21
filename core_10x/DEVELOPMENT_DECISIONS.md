@@ -33,8 +33,13 @@ origin cache for an object still to load, the current cache for a refresh. The r
 **Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A read-write mutex on every cache, in place of the one
 kept at the top cache (`m_root`), which goes away. `share()` makes a mutex on the shared cache and on every cache above
 it. The operations that take `ProcLock` today are writers, and a lookup in the caches above takes a read lock on each.
-Scopes below a shared one then stop taking turns, and the global cache needs no mutex of another kind. The plan's 0f has
-what is to settle: a recursive read-write mutex, the order of the locks, and what a read lock is held for.
+Scopes below a shared one then stop taking turns, and the global cache needs no mutex of another kind.
+
+- Decided 2026-12-21: a read lock is held for the lookup only, not for the whole operation. A getter that held one on a
+  cache and then loaded into it would have to upgrade it, and two threads doing that would wait for each other for good.
+  A getter below a shared scope may then see the caches above at two different moments.
+- To settle, in the plan's 0f: whether the mutex needs a read mode at all, now that two lookups never overlap under the
+  GIL; a mutex that stays recursive for the writing thread; and the order of the locks.
 
 **Open, to be discussed.** The plan's open issues 2, 3 and 4, and its pending decision 1, have the detail.
 
