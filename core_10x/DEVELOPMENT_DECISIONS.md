@@ -34,22 +34,25 @@ origin cache for an object still to load, the current cache for a refresh. The r
 in the current cache only, and an imported node didn't count as set, so in a scope with its own cache it was false for
 an object made above it. It now looks up as a get does, and so does `is_valid()`; a node imported from the cache above
 counts as set, and `export_nodes()` skips such a node. The ID check asks `is_set()`, so an ID trait can no longer be
-changed below its object's scope. A scope below one on the graph now sees a value as that scope does, changed in place
-there included. To settle: whether the two load a lazy reference first (the plan's 0e).
+changed below its object's scope. Both load a lazy reference first, as a read does, so an ID trait can't be changed
+before its object is loaded either. A scope below one on the graph now sees a value as that scope does, changed in place
+there included: it follows from the `is_set()` fix.
 
 **Decided for phase 0 by IAP, 2026-12-21, not built.** `is_set()` takes a trait name, as `is_valid()` does, and a new
 `is_trait_set()` takes a trait, as `is_trait_valid()` does. Every `is_set(trait)` changes.
 
-**Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A read-write mutex on every cache, in place of the one
-kept at the top cache (`m_root`), which goes away. `share()` makes a mutex on the shared cache and on every cache above
-it. The operations that take `ProcLock` today are writers, and a lookup in the caches above takes a read lock on each.
-Scopes below a shared one then stop taking turns, and the global cache needs no mutex of another kind.
+**Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A mutex on every cache, in place of the one kept at the
+top cache (`m_root`), which goes away. `share()` makes a mutex on the shared cache and on every cache above it. The
+operations that take `ProcLock` today hold their own cache's mutex, and a lookup in the caches above takes each one's
+mutex for the lookup only. Scopes below a shared one then stop taking turns, and the global cache needs no mutex of
+another kind.
 
-- Decided 2026-12-21: a read lock is held for the lookup only, not for the whole operation. A getter that held one on a
-  cache and then loaded into it would have to upgrade it, and two threads doing that would wait for each other for good.
-  A getter below a shared scope may then see the caches above at two different moments.
-- To settle, in the plan's 0f: whether the mutex needs a read mode at all, now that two lookups never overlap under the
-  GIL; a mutex that stays recursive for the writing thread; and the order of the locks.
+- Decided 2026-12-21: no read-write mutex, a plain recursive one. A node lookup doesn't switch to Python code, so under
+  the GIL no two lookups can run at once.
+- Decided 2026-12-21: the mutexes above are taken for the lookup only. Held for the whole operation, they would make the
+  scopes below a shared one take turns again. A getter below a shared scope may then see the caches above at two
+  different moments.
+- To settle, in the plan's 0f: the order of the locks.
 
 **Open, to be discussed.** The plan's open issues 3 and 4, and its pending decision 1, have the detail.
 

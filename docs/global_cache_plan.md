@@ -147,15 +147,18 @@ above it, and for a `global_cache` object made in it.
     there, it is no longer imported, and is exported.
   - A side effect of the first: the walk up the caches (`find_set_or_invalid_node_in_parents`) now stops at an imported
     node. So a scope below a scope on the graph sees a value as that scope does: a list read there and changed in place
-    is seen changed. It saw the value of the cache above that scope.
-- **Not changed, and still to settle:** `is_set()` and `is_valid()` don't load a lazy reference first.
+    is seen changed. It saw the value of the cache above that scope. IAP: correct.
+  - `BTraitable::is_set()` and `is_valid()` load a lazy reference first, as a read does (decided by IAP, 2026-12-21). So
+    an ID trait of an object not loaded yet can't be changed either: the load sets it, and the check then refuses. And
+    for an object that isn't usable in the current scope they raise "not usable", as a read does, where they returned
+    false.
 - The narrower way, not taken: change the processor's `is_set` only, not `BasicNode::is_set()`.
 - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
   `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
   (0a). The change of `is_set()` closes that, with no change to the two callers:
   `test_an_id_trait_cannot_be_changed_below_its_objects_scope` passes.
-- An ID trait of a lazy reference that isn't loaded yet can be changed today: nothing is set anywhere, so the check
-  passes, and the set then loads the object and overwrites the trait. An `is_set()` that loads first would refuse it.
+- An ID trait of a lazy reference that isn't loaded yet could be changed: nothing was set anywhere, so the check passed,
+  and the set then loaded the object and overwrote the trait. With `is_set()` loading first it is refused.
 - Checked on trial builds before it was built, 2026-12-20:
   - The three `ui_10x` tests that assert `not is_set(...)` don't depend on the current meaning. Two ask about a
     computed trait of an object made in the current scope (`test_text_edit_focus_out.py`, `test_qt_text_edit.py`).
@@ -169,53 +172,51 @@ above it, and for a `global_cache` object made in it.
     scope had only read was sent up as a copy, and what was computed from it above was computed again. No test
     catches that.
 
-### 0f. A read-write mutex on every cache, in place of the one at `m_root` (proposed, not built)
+### 0f. A mutex on every cache, in place of the one at `m_root` (proposed, not built)
 
 Proposed by IAP and AMD, 2026-12-21. Today a cache and all the caches above and below it have one mutex, kept at `m_root`,
 the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`).
 
 1. `m_root` goes away.
 2. `share()` makes a mutex on the shared cache and on every cache above it, up to the top one, where there is none yet.
-3. The mutex becomes a read-write mutex.
-4. The operations that take `ProcLock` today are writers. This may be over-conservative.
-5. When `find_node` looks in the caches above, it takes a read lock on each of them.
+3. The mutex stays a plain recursive one: not a read-write mutex, as first proposed (decided, IAP, 2026-12-21). A node
+   lookup doesn't switch to Python code, so under the GIL no two lookups can run at once: a read mode would let nothing
+   run together that can't already. A lookup of a node with arguments hashes and compares them, which can run a user's
+   `__hash__` or `__eq__`: two such lookups then wait for each other, briefly.
+4. The operations that take `ProcLock` today hold the mutex of their cache for their whole length. This may be
+   over-conservative.
+5. When `find_node` looks in the caches above, it takes the mutex of each of them, for the lookup only.
 
 **What it gives.**
 
-- Scopes below a shared one that share nothing with each other stop taking turns: each writes its own cache, and reads
-  the ones above.
+- Scopes below a shared one that share nothing with each other stop taking turns: each holds its own cache's mutex, and
+  takes the ones above only to look into them.
 - Phase 1 needs no `m_root` that stops below the global cache, and no second mutex: the global cache has the mutex of its
-  own cache, as any shared one. A thread below takes a read lock to look into it, and a write lock to load into it.
+  own cache, as any shared one. A thread below takes it to look into it, and holds it to load into it.
 
 **To settle,** from reading the kernel against it (2026-12-21):
 
-- **The mutex must stay recursive for the thread that writes.** A getter reads other traits under the same processor: a
-  write lock inside a write lock. And it may enter a scope below and look up through the cache it is writing: a read
-  lock inside a write lock. `std::shared_mutex` allows neither. Waiting for it, in either mode, must release the GIL.
-- **The order of the locks.** An operation holds the lock of its cache and takes those of the caches above: always
+- **The mutex stays recursive.** A getter reads other traits under the same processor, and may enter a scope below and
+  look up through the cache whose mutex it holds. Waiting for it must release the GIL, as `ProcLock` does.
+- **The order of the locks.** An operation holds the mutex of its cache and takes those of the caches above: always
   upward. A getter that runs in a cache with a mutex and enters a shared scope below takes them downward. With another
-  thread at work in that scope, reading upward, the two wait for each other. Today they can't: it is one mutex. The lock
+  thread at work in that scope, looking upward, the two wait for each other. Today they can't: it is one mutex. The lock
   that fails (phase 1, "The order of the two mutexes") would have to be general: no lock on a cache below one the thread
   holds.
-- **A read lock is held for the lookup only** (decided, IAP, 2026-12-21).
-  - Why not for the whole operation: a getter that holds a read lock on a cache and then loads into it must upgrade to a
-    write lock, and two threads doing that wait for each other for good. That is the common case of one reference object
-    loading another, e.g. a getter that reads a `Ccy` and then its calendar, both on the global cache.
-  - What it gives: a load holds the write lock for its whole length, and takes it with no read lock held. A reader waits
-    for a load in progress, and for nothing else.
+- **The mutexes above are taken for the lookup only** (decided, IAP, 2026-12-21).
+  - Why: held for the whole operation, they would make the scopes below a shared one take turns again, as today. With
+    the read-write mutex first proposed there was a second reason: a getter that held a read lock on a cache and then
+    loaded into it would have to upgrade to a write lock, and two threads doing that wait for each other for good. A
+    recursive mutex has no upgrade.
+  - What it gives: a load holds the mutex of the cache it loads into for its whole length. A lookup waits for whatever
+    holds that cache's mutex, a load into it or an operation in its own scope, and for nothing else.
   - What it gives up: a getter below a shared scope may see the caches above at two different moments. Today it sees one,
     as it holds their mutex for its whole length.
-  - To settle with it: point 3. Under the GIL two lookups never overlap, so a plain recursive mutex on every cache would
-    do the same as a read-write one. The read mode would matter only for a lookup that runs Python code, such as the
-    deep copy of an imported value.
-- **Writes above the cache an operation is on** need the write lock there. A lazy load, `load()` and `load_many()` write
-  the origin cache, and take its mutex since 0a. An `EVAL_ONCE` value is kept in the origin cache. `export_nodes()`
-  writes the parent. A constructor sets the lazy-load flags in the origin cache, with no mutex today.
-- **`lazy_load_if_needed` takes the origin cache's mutex before it reads the flag** (0a), on every access. As a writer it
-  would shut out every reader of that cache each time. As a reader, for the lookup of the flag only, it lets the read
-  lock go, takes the write lock to load, and reads the flag again.
-- **Which operations only read.** `is_valid()`, `is_set()` and `find_dependencies()`. A get writes its own cache: it
-  makes the object's entry there, and on the graph the node.
+- **Writes above the cache an operation is on** hold the mutex there for their whole length. A lazy load, `load()` and
+  `load_many()` write the origin cache, and take its mutex since 0a. An `EVAL_ONCE` value is kept in the origin cache.
+  `export_nodes()` writes the parent. A constructor sets the lazy-load flags in the origin cache, with no mutex today.
+- **`lazy_load_if_needed`** takes the origin cache's mutex before it reads the flag, and holds it through the load (0a):
+  that stays as built, brief when there is nothing to load.
 - **Cost.** One lock for each cache above that has a mutex, at every lookup. Today it is one lock for an operation.
 
 ### 0g. `is_set()` takes a trait name, and `is_trait_set()` a trait (decided, not built)
@@ -241,8 +242,8 @@ trait. After it, the two pairs match each other, and `get_value()` / `get_trait_
 - `core_10x/unit_tests/test_lazy_ref_double_load.py`: `load()` and `load_many()` of an object still to load above, of a
   `global_cache` class, and of an object already loaded above.
 - `core_10x/unit_tests/test_traitable.py`: `existing_instance()` of a `global_cache` class in a scope with its own cache.
-  An ID trait below its object's scope (0e); `is_set()` and `is_valid()` in each kind of scope with its own cache, and a
-  nested scope that sees its parent scope's value.
+  An ID trait below its object's scope, and of an object not loaded yet (0e); `is_set()` and `is_valid()` in each kind of
+  scope with its own cache, and on an object not loaded yet; a nested scope that sees its parent scope's value.
 - `core_10x/unit_tests/test_export_nodes.py`: a value only read in a staging scope is not exported.
 - `core_10x/unit_tests/test_evict_from_cache.py`: a handle to an object of the scope above, made in a scope below: its
   eviction is refused. Made after that scope has read the object, it should be too: an expected failure, until open
