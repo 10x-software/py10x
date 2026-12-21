@@ -198,7 +198,7 @@ cache only to look into it or to load into it.
 - Before that, scopes below a shared one that share nothing with each other stop taking turns: each holds its own
   cache's mutex, and takes the ones above only to look into them.
 
-**To settle,** from reading the kernel against it (2026-12-21):
+**What it takes,** from reading the kernel against it (2026-12-21):
 
 - **The mutex stays recursive.** A getter reads other traits under the same processor, and may enter a scope below and
   look up through the cache whose mutex it holds. Waiting for it must release the GIL, as `ProcLock` does.
@@ -210,10 +210,10 @@ cache only to look into it or to load into it.
     graph, each entering the other's with `get_shared()` (checked 2026-12-21).
   - With 0f there are more ways: a getter in a cache that enters a shared processor below it, which today has the same
     mutex, e.g. a getter in a thread's default cache that enters a shared graph made from it.
-  - To decide: refuse such a lock, or allow it and document it. Refusing is the lock that fails (phase 1, "The order of
-    the mutexes") in general form: it raises if the thread holds a mutex and asks for one of a cache not above. It needs
-    the kernel to keep, per thread, the caches whose mutexes it holds, and it fails every time, even when no other
-    thread is in the way.
+  - **Decided (IAP, 2026-12-21): such a lock is refused.** Taking a mutex raises if the thread holds the mutex of a
+    cache and asks for one of a cache that is not above it; taking again one it holds is allowed. An error every time,
+    in place of a deadlock some of the time, even when no other thread is in the way. The kernel keeps, per thread, the
+    caches whose mutexes it holds. It is the lock that fails of phase 1 ("The order of the mutexes"), in general form.
 - **The mutexes above are taken for the lookup only** (decided, IAP, 2026-12-21).
   - Why: held for the whole operation, they would make the scopes below a shared one take turns again, as today. With
     the read-write mutex first proposed there was a second reason: a getter that held a read lock on a cache and then
@@ -319,9 +319,10 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
       `initialize()` sets under a processor on it. If the setter enters a shared processor (`get_shared`) and reads or
       loads there, it takes that processor's mutex second. So can `load_data`, or a deserializer, during a load into the
       global cache.
-    - **Proposed (IAP, 2026-12-20): such a lock fails.** Taking a mutex raises if this thread holds a global cache's mutex
-      and doesn't hold the one it asks for. An error every time, in place of a deadlock some of the time. The kernel
-      then has to know which mutexes a thread holds: a `std::recursive_mutex` doesn't tell.
+    - **Decided (IAP, 2026-12-21): such a lock fails,** for every cache, not only below the global cache (0f, "The order
+      of the locks"). Taking a mutex raises if this thread holds the mutex of a cache and asks for one of a cache not
+      above it. An error every time, in place of a deadlock some of the time. The kernel keeps, per thread, the caches
+      whose mutexes it holds: a `std::recursive_mutex` doesn't tell.
   - **A `GlobalCache` always has a mutex,** a root's too (item 4). The prototype gave a root's none, as the cache below
     it has one when it is shared. But that one is taken by a read or a write below it; making an object, and `reload()`,
     run under a processor on the global cache itself, and take its mutex.

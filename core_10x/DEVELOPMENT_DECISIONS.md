@@ -53,9 +53,10 @@ turns.
 - Decided 2026-12-21: the mutexes above are taken for the lookup only. Held for the whole operation, they would make the
   scopes below a shared one take turns again. A getter below a shared scope may then see the caches above at two
   different moments.
-- To settle, in the plan's 0f: a thread that holds a cache's mutex and asks for one that is not above it, e.g. by
-  entering another shared processor inside a getter. It deadlocks today already, between two threads that each enter
-  the other's shared graph; with 0f there are more ways. Refuse such a lock, or allow it and document it.
+- Decided 2026-12-21: a lock is refused when the thread holds the mutex of a cache and asks for one of a cache that is
+  not above it, e.g. by entering another shared processor inside a getter. It raises every time, in place of a
+  deadlock some of the time; it deadlocks today already, between two threads that each enter the other's shared graph.
+  The kernel keeps, per thread, the caches whose mutexes it holds.
 
 **Open, to be discussed.** The plan's open issues 3 and 4, and its pending decision 1, have the detail.
 
@@ -68,9 +69,6 @@ turns.
   mutex before those of the caches below, the reverse of the order phase 1 needs (the current processor's mutex first,
   then the global cache's). `evict_from_cache()` then stays refused for them. Ingesting a quote inside a scenario is not
   a use case for it: decided, it is not to be done.
-- The order of the mutexes in phase 1, and Python code that breaks it: a setter of a global object runs with the
-  global cache's mutex held, and may enter a shared processor. IAP proposes that taking a mutex raises if the thread holds
-  a global cache's mutex and not the one it asks for.
 
 **Decided, phase 1: the global cache.**
 
