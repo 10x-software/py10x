@@ -258,6 +258,9 @@ class class_trait(Trait, data_type = type):
 class list_trait(Trait, data_type = list):
     s_ui_hint = Ui.line()
 
+    def from_any_xstr(self, value):
+        return self.data_type(value)
+
     def to_str(self, v) -> str:
         return str(v)
 
@@ -305,6 +308,9 @@ class set_trait(list_trait, data_type = set):
 
 class dict_trait(Trait, data_type = dict):
     s_ui_hint = Ui.line(flags = Ui.SELECT_ONLY)
+
+    def from_any_xstr(self, value):
+        return self.data_type(value)
 
     def use_format_str(self, fmt: str, value) -> str:
         return str(value) if not fmt else fmt.join(f"'{key}' -> '{val}'" for key, val in value.items())

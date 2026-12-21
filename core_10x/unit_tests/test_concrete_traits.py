@@ -155,3 +155,37 @@ def test_date_trait():
         date(2020, 2, 1),
     ]
     generic_test(data_type, values, convert_expected)
+
+
+@pytest.mark.parametrize(
+    ('data_type', 'value', 'expected'),
+    [
+        (list, [1, 2], [1, 2]),
+        (list, (1, 2), [1, 2]),
+        (list, {3}, [3]),
+        (list, '(1, 2)', [1, 2]),
+        (set, {1, 2}, {1, 2}),
+        (set, [1, 2, 2], {1, 2}),
+        (set, (1,), {1}),
+        (set, '[1, 2]', {1, 2}),
+        (dict, {'a': 1}, {'a': 1}),
+        (dict, [('a', 1)], {'a': 1}),
+    ],
+)
+def test_container_trait_converts(data_type, value, expected):
+    class Holder(Traitable):
+        value: data_type = T()  # noinspection PyTypeHints
+
+    with CACHE_ONLY(), CONVERT_VALUES_ON():
+        converted = Holder(value = value).value
+    assert type(converted) is data_type
+    assert converted == expected
+
+
+@pytest.mark.parametrize('data_type', [list, set, dict])
+def test_container_trait_rejects_a_non_iterable(data_type):
+    class Holder(Traitable):
+        value: data_type = T()  # noinspection PyTypeHints
+
+    with CACHE_ONLY(), CONVERT_VALUES_ON(), pytest.raises(TraitMethodError, match = 'not iterable'):
+        Holder(value = 5)
