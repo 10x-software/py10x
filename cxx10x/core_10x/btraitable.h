@@ -204,8 +204,10 @@ public:
         return is_valid(check_trait(trait_name));
     }
 
+    //-- as a read sees it: an object not loaded yet is loaded first
     [[nodiscard]] bool is_valid(const BTrait* trait) {
         const OriginScope scope(this);
+        lazy_load_if_needed();
         const auto proc = ThreadContext::current_traitable_proc();
         return proc->is_valid(this, trait);
     }
@@ -218,8 +220,10 @@ public:
         return is_valid(trait);
     }
 
-    [[nodiscard]] bool is_set(const BTrait* trait) const {
+    //-- as a read sees it: an object not loaded yet is loaded first
+    [[nodiscard]] bool is_set(const BTrait* trait) {
         const OriginScope scope(this);
+        lazy_load_if_needed();
         const auto proc = ThreadContext::current_traitable_proc();
         return proc->is_set(this, trait);
     }

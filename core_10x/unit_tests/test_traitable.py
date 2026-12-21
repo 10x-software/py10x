@@ -1333,6 +1333,38 @@ def test_is_set_and_is_valid_in_a_scope_with_its_own_cache_see_what_a_get_would(
             assert made.is_set(v) and made.is_valid('v')      #-- made here, on the default cache above
 
 
+class _Lazy(Traitable):
+    x: int      = T(T.ID)
+    v: int      = T()
+    loads       = 0
+
+    @classmethod
+    def load_data(cls, id):
+        cls.loads += 1
+        return {'_id': id.value, 'x': int(id.value), 'v': 5, '_rev': 1}
+
+    @classmethod
+    def exists_in_store(cls, id):
+        return True
+
+
+def test_is_set_and_is_valid_load_a_lazy_reference_first():
+    lazy = _Lazy(_id = ID('1'))
+    assert _Lazy.loads == 0
+    assert lazy.is_set(_Lazy.trait('v'))
+    assert lazy.is_valid('v')
+    assert _Lazy.loads == 1
+
+
+def test_an_id_trait_of_a_lazy_reference_cannot_be_changed():
+    lazy = _Lazy(_id = ID('2'))
+    with pytest.raises(ValueError, match = "cannot change ID trait value from '2' to '3'"):
+        lazy.x = 3
+
+    assert lazy.x == 2
+    assert lazy.v == 5
+
+
 def test_a_nested_scope_sees_its_parent_scopes_value():
     """A value read in a scope on the graph is a copy of the one above: changed in place there, it is that scope's own, and
     a scope below sees it as it is there."""
