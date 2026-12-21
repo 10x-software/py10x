@@ -30,10 +30,12 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
 origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
 
-**Decided for phase 0 by IAP and AMD, 2026-12-21, not built.** `is_set()` below an object's scope is a bug: it looks in
-the current cache only, and an imported node doesn't count as set, so in a scope with its own cache it is false for an
-object made above it. The ID check asks `is_set()`, so an ID trait can be changed below its object's scope; the fix
-closes that too. Which way, and whether `is_set()` loads a lazy reference first, are to settle (the plan's 0e).
+**Decided for phase 0 by IAP and AMD, 2026-12-21, and built.** `is_set()` below an object's scope was a bug: it looked
+in the current cache only, and an imported node didn't count as set, so in a scope with its own cache it was false for
+an object made above it. It now looks up as a get does, and a node imported from the cache above counts as set;
+`export_nodes()` skips such a node. The ID check asks `is_set()`, so an ID trait can no longer be changed below its
+object's scope. A scope below one on the graph now sees a value as that scope does, changed in place there included.
+To settle: whether `is_valid()` changes with it, and whether `is_set()` loads a lazy reference first (the plan's 0e).
 
 **Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A read-write mutex on every cache, in place of the one
 kept at the top cache (`m_root`), which goes away. `share()` makes a mutex on the shared cache and on every cache above
