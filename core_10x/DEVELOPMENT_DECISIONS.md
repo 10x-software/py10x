@@ -30,6 +30,12 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
 origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
 
+**Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A read-write mutex on every cache, in place of the one
+kept at the top cache (`m_root`), which goes away. `share()` makes a mutex on the shared cache and on every cache above
+it. The operations that take `ProcLock` today are writers, and a lookup in the caches above takes a read lock on each.
+Scopes below a shared one then stop taking turns, and the global cache needs no mutex of another kind. The plan's 0f has
+what is to settle: a recursive read-write mutex, the order of the locks, and what a read lock is held for.
+
 **Open, to be discussed.** The plan's open issues 2, 3 and 4, and its pending decision 1, have the detail.
 
 - `is_set()` below an object's scope looks in the current cache only, and an imported node doesn't count as set. IAP: a

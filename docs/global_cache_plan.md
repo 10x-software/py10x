@@ -44,7 +44,7 @@ a root's own global cache                 made by create_root(), freed with it
 
 What doesn't need the global cache, done first so that phase 1 is only the global cache. Three parts are built (0a, 0b,
 0c). Each stands on its own, and none changes where an object lives. A fourth, 0d, is not built. The fix of `is_set()`
-will be 0e, once open issue 2 is settled.
+will be 0e, once open issue 2 is settled. A read-write mutex on every cache is proposed as 0f.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -131,6 +131,47 @@ do the fill for all three.
 - **Order.** The function sets the revision before the traits. `_reload` does so today. `deserialize_object` sets the
   traits first, so only it changes.
 
+### 0f. A read-write mutex on every cache, in place of the one at `m_root` (proposed, not built)
+
+Proposed by IAP and AMD, 2026-12-21. Today a cache and all the caches above and below it have one mutex, kept at `m_root`,
+the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`).
+
+1. `m_root` goes away.
+2. `share()` makes a mutex on the shared cache and on every cache above it, up to the top one, where there is none yet.
+3. The mutex becomes a read-write mutex.
+4. The operations that take `ProcLock` today are writers. This may be over-conservative.
+5. When `find_node` looks in the caches above, it takes a read lock on each of them.
+
+**What it gives.**
+
+- Scopes below a shared one that share nothing with each other stop taking turns: each writes its own cache, and reads
+  the ones above.
+- Phase 1 needs no `m_root` that stops below the global cache, and no second mutex: the global cache has the mutex of its
+  own cache, as any shared one. A thread below takes a read lock to look into it, and a write lock to load into it.
+
+**To settle,** from reading the kernel against it (2026-12-21):
+
+- **The mutex must stay recursive for the thread that writes.** A getter reads other traits under the same processor: a
+  write lock inside a write lock. And it may enter a scope below and look up through the cache it is writing: a read
+  lock inside a write lock. `std::shared_mutex` allows neither. Waiting for it, in either mode, must release the GIL.
+- **The order of the locks.** An operation holds the lock of its cache and takes those of the caches above: always
+  upward. A getter that runs in a cache with a mutex and enters a shared scope below takes them downward. With another
+  thread at work in that scope, reading upward, the two wait for each other. Today they can't: it is one mutex. The lock
+  that fails (phase 1, "The order of the two mutexes") would have to be general: no lock on a cache below one the thread
+  holds.
+- **What a read lock is held for.** Held for the lookup alone, it only waits for a writer's operation to end: under the
+  GIL two lookups never overlap, so a plain recursive mutex would do the same. It is a read lock in earnest only if it is
+  held across Python code: the deep copy of an imported value, or the whole operation.
+- **Writes above the cache an operation is on** need the write lock there. A lazy load, `load()` and `load_many()` write
+  the origin cache, and take its mutex since 0a. An `EVAL_ONCE` value is kept in the origin cache. `export_nodes()`
+  writes the parent. A constructor sets the lazy-load flags in the origin cache, with no mutex today.
+- **`lazy_load_if_needed` takes the origin cache's mutex before it reads the flag** (0a), on every access. As a writer it
+  would shut out every reader of that cache each time. As a reader it has to become a writer to load, and read the flag
+  again.
+- **Which operations only read.** `is_valid()`, `is_set()` and `find_dependencies()`. A get writes its own cache: it
+  makes the object's entry there, and on the graph the node.
+- **Cost.** One lock for each cache above that has a mutex, at every lookup. Today it is one lock for an operation.
+
 ### Tests for phase 0
 
 - `core_10x/unit_tests/test_threads.py`: a `reload()` and a `load()` in one thread of a processor shared between threads
@@ -174,6 +215,7 @@ do the fill for all three.
   cache would have the same `m_root`, and every read and write of every thread would take the mutex of one shared
   processor. `m_root` must stop below the global cache: a cache whose parent is a `GlobalCache` is its own `m_root`.
   `ThreadContext::end_of_thread` relies on the same mutex to tell that a thread's default cache is shared.
+  With 0f there is no `m_root`, and this bullet goes: the global cache has its own cache's mutex.
 - **Its own mutex.** The global cache is always shared, so it needs a mutex of its own, taken for creating, loading and
   evicting an object. The rule in `btraitable_processor.h` holds here too: never wait for a mutex while holding the GIL.
   A lazy load runs Python, so two threads can otherwise load the same object at once.
@@ -187,7 +229,7 @@ do the fill for all three.
     - `lazy_load_flags()` may move an object to the cache above after the mutex was taken. The mutex held must be the
       one of the cache the object is loaded into: below the global cache they differ.
   - **The order of the two mutexes: the current processor's first, then the global cache's** (IAP, 2026-12-20), or two
-    threads that take them in opposite orders wait for each other.
+    threads that take them in opposite orders wait for each other. With 0f it is the order of every cache: upward.
     - A read or a write has that order already: it holds its processor's mutex, and takes the origin cache's inside.
     - What takes the origin cache's mutex with no read or write around it takes it alone today: `reload()`,
       `id_trait_values()`, `load()` and `load_many()`, and a constructor or an `existing_instance()`, which run under a
