@@ -43,7 +43,8 @@ a root's own global cache                 made by create_root(), freed with it
 ## Phase 0: prep
 
 What doesn't need the global cache, done first so that phase 1 is only the global cache. Four parts are built (0a, 0b,
-0c, 0e). Each stands on its own, and none changes where an object lives. 0d is decided and not built; 0f is proposed.
+0c, 0e). Each stands on its own, and none changes where an object lives. 0d and 0g are decided and not built; 0f is
+proposed.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -139,15 +140,15 @@ above it, and for a `global_cache` object made in it.
 - **As built, IAP's way** (2026-12-21):
   - `BasicNode::is_set()` ignores the imported flag: a value imported from the cache above is set in this cache too.
     `BasicNode::is_imported()` is new.
-  - `BTraitableProcessor::is_set()` looks up as a get does: this cache's own node, otherwise the one it would import
-    from the caches above (`find_set_or_invalid_node_in_parents`). Nothing is created or imported.
+  - `BTraitableProcessor::is_set()` and `is_valid()` look up as a get does: this cache's own node, otherwise the one it
+    would import from the caches above (`find_set_or_invalid_node_in_parents`). Nothing is created or imported. A value
+    computed above, and not set, is not valid in a scope below: a get there computes it again.
   - `XCache::export_nodes()` skips an imported node: it was only read in the scope, and is the parent's own value. Set
     there, it is no longer imported, and is exported.
   - A side effect of the first: the walk up the caches (`find_set_or_invalid_node_in_parents`) now stops at an imported
     node. So a scope below a scope on the graph sees a value as that scope does: a list read there and changed in place
     is seen changed. It saw the value of the cache above that scope.
-- **Not changed, and still to settle:** `is_valid()` still looks in the current cache only, so in a scope with its own
-  cache a value set above can be set and not valid. And `is_set()` doesn't load a lazy reference first.
+- **Not changed, and still to settle:** `is_set()` and `is_valid()` don't load a lazy reference first.
 - The narrower way, not taken: change the processor's `is_set` only, not `BasicNode::is_set()`.
 - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
   `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
@@ -217,6 +218,22 @@ the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`
   makes the object's entry there, and on the graph the node.
 - **Cost.** One lock for each cache above that has a mutex, at every lookup. Today it is one lock for an operation.
 
+### 0g. `is_set()` takes a trait name, and `is_trait_set()` a trait (decided, not built)
+
+Decided by IAP, 2026-12-21. Today `is_set()` takes a trait, and `is_valid()` a trait name, with `is_trait_valid()` for a
+trait. After it, the two pairs match each other, and `get_value()` / `get_trait_value()` and `invalidate_value()` /
+`invalidate_trait_value()`: `is_set(name)` and `is_trait_set(trait)`, `is_valid(name)` and `is_trait_valid(trait)`.
+
+- Kernel: `BTraitable::is_set_s(name)` and `is_set_t(trait)`, bound as `is_set` and `is_trait_set`, as `is_valid_s` and
+  `is_valid_t` are.
+- Breaking: every `is_set(trait)` changes. In this tree: `TraitableHeir.serialize_object` (`core_10x/traitable_heir.py`),
+  and tests: `core_10x/unit_tests/test_traitable.py`, `cxx10x/core_10x/tests/test.py`,
+  `ui_10x/testlib/traitable_editor_track_changes_tests.py`, `ui_10x/rio/unit_tests/test_text_edit_focus_out.py`,
+  `ui_10x/qt6/unit_tests/test_qt_text_edit.py` and `xx_fin/xxfin/unit_tests/test_fin_calendar.py`. xx-fin-domain is not
+  checked. `TraitableWrapper` (`ui_10x/trait_editor.py`) has its own `is_valid(trait)`, which calls `is_trait_valid()`,
+  and no `is_set()`.
+- `CHANGELOG.md`, under "Changed", breaking.
+
 ### Tests for phase 0
 
 - `core_10x/unit_tests/test_threads.py`: a `reload()` and a `load()` in one thread of a processor shared between threads
@@ -224,8 +241,8 @@ the top one: `share()` makes it, and every operation takes it (`XCache::mutex()`
 - `core_10x/unit_tests/test_lazy_ref_double_load.py`: `load()` and `load_many()` of an object still to load above, of a
   `global_cache` class, and of an object already loaded above.
 - `core_10x/unit_tests/test_traitable.py`: `existing_instance()` of a `global_cache` class in a scope with its own cache.
-  An ID trait below its object's scope (0e); `is_set()` in each kind of scope with its own cache, and a nested scope that
-  sees its parent scope's value.
+  An ID trait below its object's scope (0e); `is_set()` and `is_valid()` in each kind of scope with its own cache, and a
+  nested scope that sees its parent scope's value.
 - `core_10x/unit_tests/test_export_nodes.py`: a value only read in a staging scope is not exported.
 - `core_10x/unit_tests/test_evict_from_cache.py`: a handle to an object of the scope above, made in a scope below: its
   eviction is refused. Made after that scope has read the object, it should be too: an expected failure, until open
