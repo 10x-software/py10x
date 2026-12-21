@@ -77,8 +77,8 @@ class TestTraitableEditorTrackChanges:
             assert not rc and 'overweight' in rc.error()
             assert ed._commit is not None
             assert ed.traitable_processor is not None
-            assert not t.is_set(t.T.weight_lbs)
-            assert not t.is_set(t.T.dob)
+            assert not t.is_set('weight_lbs')
+            assert not t.is_set('dob')
 
             with ed.traitable_processor:
                 t.weight_lbs = 150.0
@@ -229,7 +229,7 @@ class TestTraitableEditorTrackChanges:
             assert ed.traitable_processor is not None
             assert ed.change_tracker.tracked_objects() == []
             with ed.change_tracker.parent:
-                assert not t.is_set(t.T.weight_lbs)
+                assert not t.is_set('weight_lbs')
 
             assert ed.change_tracker.save()
             assert t.reload()

@@ -220,12 +220,24 @@ public:
         return is_valid(trait);
     }
 
+    [[nodiscard]] bool is_set(const py::str& trait_name) {
+        return is_set(check_trait(trait_name));
+    }
+
     //-- as a read sees it: an object not loaded yet is loaded first
     [[nodiscard]] bool is_set(const BTrait* trait) {
         const OriginScope scope(this);
         lazy_load_if_needed();
         const auto proc = ThreadContext::current_traitable_proc();
         return proc->is_set(this, trait);
+    }
+
+    [[nodiscard]] bool is_set_s(const py::str& trait_name) {
+        return is_set(trait_name);
+    }
+
+    [[nodiscard]] bool is_set_t(const BTrait* trait) {
+        return is_set(trait);
     }
 
     void invalidate_value(const py::str& trait_name) {

@@ -1313,24 +1313,21 @@ class _SetBelowGlobal(_SetBelow, global_cache = True): ...
 
 @pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF, INTERACTIVE, Scenario], ids = ['GRAPH_ON', 'GRAPH_OFF', 'INTERACTIVE', 'Scenario'])
 def test_is_set_and_is_valid_in_a_scope_with_its_own_cache_see_what_a_get_would(scope):
-    obj         = _SetBelow(name = 'a', v = 1, _replace = True)
-    v           = _SetBelow.trait('v')
-    items       = _SetBelow.trait('items')
-    computed    = _SetBelow.trait('computed')
+    obj = _SetBelow(name = 'a', v = 1, _replace = True)
     with GRAPH_ON():
         assert obj.computed == 7        #-- computed above the scope: a get there computes it again
         with scope():
-            assert obj.is_set(v) and obj.is_valid('v')        #-- set above
+            assert obj.is_set('v') and obj.is_valid('v')        #-- set above
             assert obj.v == 1
-            assert obj.is_set(v) and obj.is_valid('v')        #-- and read here: on the graph, an imported copy
-            assert not obj.is_set(items) and not obj.is_valid('items')
-            assert not obj.is_set(computed) and not obj.is_valid('computed')
+            assert obj.is_set('v') and obj.is_valid('v')        #-- and read here: on the graph, an imported copy
+            assert not obj.is_set('items') and not obj.is_valid('items')
+            assert not obj.is_set('computed') and not obj.is_valid('computed')
 
             obj.invalidate_value('v')                       #-- invalid here, still set above
-            assert not obj.is_set(v) and not obj.is_valid('v')
+            assert not obj.is_set('v') and not obj.is_valid('v')
 
             made = _SetBelowGlobal(name = 'b', v = 1, _replace = True)
-            assert made.is_set(v) and made.is_valid('v')      #-- made here, on the default cache above
+            assert made.is_set('v') and made.is_valid('v')      #-- made here, on the default cache above
 
 
 class _Lazy(Traitable):
@@ -1351,9 +1348,19 @@ class _Lazy(Traitable):
 def test_is_set_and_is_valid_load_a_lazy_reference_first():
     lazy = _Lazy(_id = ID('1'))
     assert _Lazy.loads == 0
-    assert lazy.is_set(_Lazy.trait('v'))
+    assert lazy.is_trait_set(_Lazy.trait('v'))
     assert lazy.is_valid('v')
     assert _Lazy.loads == 1
+
+
+def test_is_set_takes_a_trait_name_and_is_trait_set_a_trait():
+    obj = _SetBelow(name = 'by name', v = 1, _replace = True)
+    assert obj.is_set('v') and obj.is_trait_set(_SetBelow.trait('v'))
+    assert not obj.is_set('items') and not obj.is_trait_set(_SetBelow.trait('items'))
+    with pytest.raises(TypeError, match = 'Unknown trait'):
+        obj.is_set('nope')
+    with pytest.raises(TypeError):
+        obj.is_set(_SetBelow.trait('v'))
 
 
 def test_an_id_trait_of_a_lazy_reference_cannot_be_changed():
@@ -2342,16 +2349,16 @@ def test_selective_post_serialize_skips_hydrate_for_omitted_ts_traits(ts_instanc
         ev = SelectivePostSerializeEv()
         ev.save().throw()
         at = ev.saved_at
-        assert ev.is_set(ev.T.saved_at)
-        assert not ev.is_set(ev.T.saved_by)
+        assert ev.is_set('saved_at')
+        assert not ev.is_set('saved_by')
 
         ev.save().throw()  #-- a newly marked store-side trait is not a change by itself
-        assert not ev.is_set(ev.T.saved_by)
+        assert not ev.is_set('saved_by')
 
         ev.value = 1
         ev.save().throw()
-        assert ev.is_set(ev.T.saved_at)
-        assert ev.is_set(ev.T.saved_by)
+        assert ev.is_set('saved_at')
+        assert ev.is_set('saved_by')
         assert ev.saved_at == at
 
         ev.reload()

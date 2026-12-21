@@ -41,7 +41,7 @@ class TraitableHeir(Traitable):
             return None
 
         for name, trait in self.__class__.s_grantor_traits.items():
-            if not self.is_set(trait):
+            if not self.is_trait_set(trait):
                 serialized_data.pop(name, None)  #-- runtime heir traits are never serialized
 
         return serialized_data

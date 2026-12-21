@@ -63,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`id_trait_values()` and `morph()` on a lazy reference** (py10x-kernel): on an object not yet loaded, one from `existing_instance()` or made from an ID alone, both raised `ValueError` "ID trait not yet computed" until some trait was read. Such an object is now loaded first, as for any other read; an object built from its ID values is not.
 
 ### Changed
+- **`is_set()` takes a trait name** (breaking; py10x-kernel + core), as `is_valid()` does, and the new `is_trait_set()` takes a trait, as `is_trait_valid()` does. `is_set()` given a trait raises `TypeError`, and so does a name that isn't a trait.
 - **A nested scope sees a value as its parent scope does** (py10x-kernel): a list or a dict read in a `GRAPH_ON()` or a `Scenario` and changed in place there is seen changed in a scope inside it. That scope saw the value of the scope above. It follows from the `is_set()` fix: a value read in a scope now counts as set there.
 - **`global_cache = True` replaces `default_cache = True`** (breaking; py10x-kernel + core): the class option has a new name and does what it did. There is no alias: `default_cache = True` raises `TypeError` when the class is defined.
 - **An `EVAL_ONCE` getter runs in its object's own scope** (py10x-kernel), not in the scope that first reads the trait. This way the `EVAL_ONCE` value does not depend on the scope where it was first evaluated.
