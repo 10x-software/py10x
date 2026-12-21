@@ -162,8 +162,10 @@ void XCache::export_nodes() const {
             if (node->node_type() != NODE_TYPE::BASIC_GRAPH)
                 continue;
 
-            if (node->is_set())
-                dst_oc->find_or_create_node(trait, dst_node_type)->set(node->value());
+            if (node->is_set()) {
+                if (!node->is_imported())   //-- an imported value was only read here: it is the parent's own
+                    dst_oc->find_or_create_node(trait, dst_node_type)->set(node->value());
+            }
             else if (node->is_invalidated())
                 _export_invalidation(tid, dst_oc, trait);
         }
@@ -177,8 +179,10 @@ void XCache::export_nodes() const {
                 if (node->node_type() != NODE_TYPE::BASIC_GRAPH)
                     continue;
 
-                if (node->is_set())
-                    dst_oc->find_or_create_node(trait, dst_node_type, args)->set(node->value());
+                if (node->is_set()) {
+                    if (!node->is_imported())
+                        dst_oc->find_or_create_node(trait, dst_node_type, args)->set(node->value());
+                }
                 else if (node->is_invalidated())
                     _export_invalidation(tid, dst_oc, trait, args);
             }

@@ -13,7 +13,7 @@ import pytest
 import uuid6
 from core_10x import trait_definition
 from core_10x.code_samples.person import Person
-from core_10x.exec_control import BTP, CACHE_ONLY, CONVERT_VALUES_OFF, CONVERT_VALUES_ON, DEBUG_OFF, DEBUG_ON, GRAPH_ON, INTERACTIVE
+from core_10x.exec_control import BTP, CACHE_ONLY, CONVERT_VALUES_OFF, CONVERT_VALUES_ON, DEBUG_OFF, DEBUG_ON, GRAPH_OFF, GRAPH_ON, INTERACTIVE
 from core_10x.named_constant import NamedCallable
 from core_10x.package_refactoring import PackageRefactoring
 from core_10x.py_class import PyClass
@@ -1284,7 +1284,6 @@ def test_id_trait_set():
     assert x.x == 1
 
 
-@pytest.mark.xfail(reason = 'the ID check asks is_set(), which looks in the current cache only: docs/global_cache_plan.md, 0e', strict = True)
 def test_an_id_trait_cannot_be_changed_below_its_objects_scope():
     class X(Traitable):
         x: int = RT(T.ID)
@@ -1297,6 +1296,50 @@ def test_an_id_trait_cannot_be_changed_below_its_objects_scope():
 
         x.v = 5     #-- any other trait: a what-if
         assert x.x == 1
+
+
+class _SetBelow(Traitable):
+    name: str       = RT(T.ID)
+    v: int          = RT()
+    items: list     = RT()
+    computed: int   = RT()
+
+    def computed_get(self) -> int:
+        return 7
+
+
+class _SetBelowGlobal(_SetBelow, global_cache = True): ...
+
+
+@pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF, INTERACTIVE, Scenario], ids = ['GRAPH_ON', 'GRAPH_OFF', 'INTERACTIVE', 'Scenario'])
+def test_is_set_in_a_scope_with_its_own_cache_sees_what_a_get_would(scope):
+    obj         = _SetBelow(name = 'a', v = 1, _replace = True)
+    v           = _SetBelow.trait('v')
+    computed    = _SetBelow.trait('computed')
+    assert obj.computed == 7
+    with scope():
+        assert obj.is_set(v)            #-- set above
+        assert obj.v == 1
+        assert obj.is_set(v)            #-- and read here: on the graph, an imported copy
+        assert not obj.is_set(_SetBelow.trait('items'))
+        assert not obj.is_set(computed)
+
+        made = _SetBelowGlobal(name = 'b', v = 1, _replace = True)
+        assert made.is_set(v)           #-- made here, on the default cache above
+
+
+def test_a_nested_scope_sees_its_parent_scopes_value():
+    """A value read in a scope on the graph is a copy of the one above: changed in place there, it is that scope's own, and
+    a scope below sees it as it is there."""
+    obj = _SetBelow(name = 'c', items = [1, 2], _replace = True)
+    with GRAPH_ON():
+        obj.items.append(3)
+        with GRAPH_ON():
+            assert obj.items == [1, 2, 3]
+        with GRAPH_OFF():
+            assert obj.items == [1, 2, 3]
+
+    assert obj.items == [1, 2]
 
 
 def test_reload():

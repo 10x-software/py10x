@@ -292,15 +292,21 @@ bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait, c
     return node != nullptr && node->is_valid();
 }
 
+//-- The node a get would take its value from, as this scope sees it: this cache's own, otherwise the one it would import from
+//-- the caches above. Nothing is created or imported.
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait);
+    auto node = cache()->find_node(obj->tid(), trait);
+    if (!node)
+        node = cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait);
     return node != nullptr && node->is_set();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait, args);
+    auto node = cache()->find_node(obj->tid(), trait, args);
+    if (!node)
+        node = cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait, args);
     return node != nullptr && node->is_set();
 }
 
