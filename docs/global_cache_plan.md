@@ -43,8 +43,8 @@ a root's own global cache                 made by create_root(), freed with it
 ## Phase 0: prep
 
 What doesn't need the global cache, done first so that phase 1 is only the global cache. Five parts are built (0a, 0b,
-0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built; 0h is deferred; 0f is
-proposed, and comes after 0h. The letters name the parts; the order of work is at the end.
+0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built, 0f is proposed,
+and 0h is deferred. The letters name the parts; the order of work is at the end.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -235,8 +235,8 @@ cache only to look into it or to load into it.
     graph, each entering the other's with `get_shared()` (checked 2026-12-21).
   - With 0f there are more ways: a getter in a cache that enters a shared processor below it, which today has the same
     mutex, e.g. a getter in a thread's default cache that enters a shared graph made from it.
-  - **Deferred (IAP and AMD, 2026-12-22).** Refusing such a lock was decided on 2026-12-21, as 0h before 0f; it waits
-    for the supported and unsupported uses of shared processors to be sorted (0h).
+  - **Deferred (IAP and AMD, 2026-12-22).** Refusing such a lock was decided on 2026-12-21; it waits for the supported
+    and unsupported uses of shared processors to be sorted (0h).
 - **The mutexes above are taken for the lookup only** (decided, IAP, 2026-12-21).
   - Why: held for the whole operation, they would make the scopes below a shared one take turns again, as today. With
     the read-write mutex first proposed there was a second reason: a getter that held a read lock on a cache and then
@@ -342,10 +342,9 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
       `initialize()` sets under a processor on it. If the setter enters a shared processor (`get_shared`) and reads or
       loads there, it takes that processor's mutex second. So can `load_data`, or a deserializer, during a load into the
       global cache.
-    - **Decided (IAP, 2026-12-21): such a lock fails,** for every cache, not only below the global cache (0f, "The order
-      of the locks"). Taking a mutex raises if this thread holds the mutex of a cache and asks for one of a cache not
-      above it. An error every time, in place of a deadlock some of the time. The kernel keeps, per thread, the caches
-      whose mutexes it holds: a `std::recursive_mutex` doesn't tell.
+    - **Deferred (IAP and AMD, 2026-12-22): such a lock fails.** Decided on 2026-12-21 for every cache (0f, "The order
+      of the locks"); it waits for the supported and unsupported uses of shared processors to be sorted (0h). This case
+      is one of them.
   - **A `GlobalCache` always has a mutex,** a root's too (item 4). The prototype gave a root's none, as the cache below
     it has one when it is shared. But that one is taken by a read or a write below it; making an object, and `reload()`,
     run under a processor on the global cache itself, and take its mutex.
@@ -477,7 +476,8 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
 
 ## Order of work
 
-0. Phase 0. Built: 0a, 0b, 0c, 0e and 0g. Then 0d, 0h, and 0f after 0h. Kernel and core together.
+0. Phase 0. Built: 0a, 0b, 0c, 0e and 0g. Then 0d and 0f. 0h, the supported uses of shared processors, is deferred.
+   Kernel and core together.
 1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, and its mutex.
 2. Core: `existing_instances_by_filter`, test isolation.
 3. fin-base, xxcommon and core: mark the classes. xx-fin-domain: remove the graph workarounds.

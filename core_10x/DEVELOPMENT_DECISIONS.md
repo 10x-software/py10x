@@ -53,10 +53,10 @@ turns.
 - Decided 2026-12-21: the mutexes above are taken for the lookup only. Held for the whole operation, they would make the
   scopes below a shared one take turns again. A getter below a shared scope may then see the caches above at two
   different moments.
-- Decided 2026-12-21: a lock is refused when the thread holds the mutex of a cache and asks for one of a cache that is
-  not above it, e.g. by entering another shared processor inside a getter. It raises every time, in place of a
-  deadlock some of the time; it deadlocks today already, between two threads that each enter the other's shared graph.
-  The kernel keeps, per thread, the caches whose mutexes it holds. Built before 0f, on today's mutexes (the plan's 0h).
+- Deferred 2026-12-22, by IAP and AMD: refusing a lock when the thread holds the mutex of a cache and asks for one of a
+  cache that is not above it, e.g. by entering another shared processor inside a getter. It deadlocks today already,
+  between two threads that each enter the other's shared graph. First, the uses of shared processors are sorted into
+  supported and unsupported ones (the plan's 0h).
 
 **Decided 2026-12-22, by IAP and AMD.**
 
