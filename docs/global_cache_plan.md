@@ -138,16 +138,17 @@ cache only, and an imported node didn't count as set, so in a scope with its own
 above it, and for a `global_cache` object made in it.
 
 - **As built, IAP's way** (2026-12-21):
-  - `BasicNode::is_set()` ignores the imported flag: a value imported from the cache above is set in this cache too.
+  - `BasicNode::is_set()` ignores the imported flag. A value set in a cache above is imported into this one when it is
+    read here, and is now set here too. A value computed above is not imported, and is not set here.
     `BasicNode::is_imported()` is new.
   - `BTraitableProcessor::is_set()` and `is_valid()` look up as a get does: this cache's own node, otherwise the one it
     would import from the caches above (`find_set_or_invalid_node_in_parents`). Nothing is created or imported. A value
     computed above, and not set, is not valid in a scope below: a get there computes it again.
-  - `XCache::export_nodes()` skips an imported node: it was only read in the scope, and is the parent's own value. Set
+  - `XCache::export_nodes()` skips an imported node: it is a value set above that was only read in the scope. Set
     there, it is no longer imported, and is exported.
   - A side effect of the first: the walk up the caches (`find_set_or_invalid_node_in_parents`) now stops at an imported
-    node. So a scope below a scope on the graph sees a value as that scope does: a list read there and changed in place
-    is seen changed. It saw the value of the cache above that scope. IAP: correct.
+    node. So a scope below a scope on the graph sees a value as that scope does: a list set above that scope, read there
+    and changed in place, is seen changed. It saw the value of the cache above that scope. IAP: correct.
   - `BTraitable::is_set()` and `is_valid()` load a lazy reference first, as a read does (decided by IAP, 2026-12-21). So
     an ID trait of an object not loaded yet can't be changed either: the load sets it, and the check then refuses. And
     for an object that isn't usable in the current scope they raise "not usable", as a read does, where they returned

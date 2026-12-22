@@ -32,11 +32,11 @@ origin cache for an object still to load, the current cache for a refresh. The r
 
 **Decided for phase 0 by IAP and AMD, 2026-12-21, and built.** `is_set()` below an object's scope was a bug: it looked
 in the current cache only, and an imported node didn't count as set, so in a scope with its own cache it was false for
-an object made above it. It now looks up as a get does, and so does `is_valid()`; a node imported from the cache above
-counts as set, and `export_nodes()` skips such a node. The ID check asks `is_set()`, so an ID trait can no longer be
-changed below its object's scope. Both load a lazy reference first, as a read does, so an ID trait can't be changed
-before its object is loaded either. A scope below one on the graph now sees a value as that scope does, changed in place
-there included: it follows from the `is_set()` fix.
+an object made above it. It now looks up as a get does, and so does `is_valid()`; a value set above, imported when it is
+read here, counts as set, and `export_nodes()` skips such a node. The ID check asks `is_set()`, so an ID trait can no
+longer be changed below its object's scope. Both load a lazy reference first, as a read does, so an ID trait can't be
+changed before its object is loaded either. A scope below one on the graph now sees a value as that scope does, changed
+in place there included: it follows from the `is_set()` fix.
 
 **Decided for phase 0 by IAP, 2026-12-21, and built.** `is_set()` takes a trait name, as `is_valid()` does, and a new
 `is_trait_set()` takes a trait, as `is_trait_valid()` does. Every `is_set(trait)` changed.

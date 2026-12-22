@@ -1373,8 +1373,8 @@ def test_an_id_trait_of_a_lazy_reference_cannot_be_changed():
 
 
 def test_a_nested_scope_sees_its_parent_scopes_value():
-    """A value read in a scope on the graph is a copy of the one above: changed in place there, it is that scope's own, and
-    a scope below sees it as it is there."""
+    """A value set above and read in a scope on the graph is a copy of the one above: changed in place there, it is that
+    scope's own, and a scope below sees it as it is there."""
     obj = _SetBelow(name = 'c', items = [1, 2], _replace = True)
     with GRAPH_ON():
         obj.items.append(3)

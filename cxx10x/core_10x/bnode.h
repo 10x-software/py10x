@@ -58,7 +58,7 @@ public:
     }
 
     [[nodiscard]] bool is_valid() const         { return m_state & STATE_VALID; }
-    //-- a value imported from the cache above is set here too: it is that value, as this cache sees it
+    //-- a value set above, imported when this cache read it, is set here too: it is that value, as this cache sees it
     [[nodiscard]] bool is_set() const           { return (m_state & ~(STATE_GETTER_GUARD | STATE_NOT_A_DEPENDENCY | STATE_IMPORTED)) == STATE_VALID_AND_SET; }
     [[nodiscard]] bool is_imported() const      { return m_state & STATE_IMPORTED; }
     [[nodiscard]] bool is_valid_and_not_set() const { return (m_state & STATE_VALID) && ((m_state & STATE_SET) == 0x0); }
