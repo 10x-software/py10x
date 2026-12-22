@@ -546,7 +546,7 @@ py::object BTraitable::serialize_object(const unsigned save_references) {
     return serialized_data;
 }
 
-py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::object& coll_name, const py::dict& serialized_data, bool reload) {
+py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::object& coll_name, const py::dict& serialized_data, bool reload, const bool stored) {
     if (!cls)
         throw std::runtime_error("BTraitable class is required!");
     if (const auto class_id = cls->get_field(serialized_data, BNucleus::CLASS_TAG(), false); !class_id.is_none())
@@ -568,8 +568,12 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
     const ProcLock lock(origin_cache->mutex());
     std::optional<OriginCacheScope> scope;
-    if (to_load)
-        scope.emplace(origin_cache);
+    if (to_load) {
+        if (stored)
+            scope.emplace(origin_cache);
+        else if (origin_cache != ThreadContext::current_traitable_proc()->cache())
+            obj->lazy_load_if_needed();     //-- not the stored state: the cache above gets that from the store, this one gets the data
+    }
 
     obj->clear_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST);
     obj->deserialize_traits(serialized_data);

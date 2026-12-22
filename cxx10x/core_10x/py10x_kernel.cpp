@@ -378,7 +378,7 @@ PYBIND11_MODULE(py10x_kernel, m)
             .def("deserialize_traits",          &BTraitable::deserialize_traits)
             .def_static("deserialize_object",   &BTraitable::deserialize_object,
                         "Deserialize object",
-                        "bclass"_a, "collection_name"_a, "serialized_data"_a, "reload"_a=true
+                        "bclass"_a, "collection_name"_a, "serialized_data"_a, "reload"_a=true, "stored"_a=true
                 )
             .def("reload",                      &BTraitable::reload)
             .def("bui_class",                   &BTraitable::bui_class, py::return_value_policy::reference)

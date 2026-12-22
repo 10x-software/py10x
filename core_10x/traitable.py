@@ -1336,6 +1336,7 @@ class TraitableHistory(EventBase):
             self.s_traitable_class.s_bclass,
             self.base_collection_name(self._collection_name),
             self.serialized_traitable,
+            stored = False,     #-- a past revision: an object still to load in a scope above is loaded there from the store
         )
 
     def deserialize_traits(self, serialized_data):

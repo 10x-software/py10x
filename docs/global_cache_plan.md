@@ -62,6 +62,10 @@ All four were in the kernel before phase 0. They show when an object's origin ca
   the scope above had a reference to the object that wasn't loaded yet, and to every `default_cache` class in a scope
   with its own cache. Now such an object is loaded where a lazy load would do it, in its origin cache. One that is already
   loaded above is refreshed in the current scope only, as before, and as `reload()` does.
+  - `as_of()` and `restore()` fill an object through the same function, from a history record. That is not the stored
+    state, and the caller says so (`deserialize_object(..., stored = False)`): an object still to load above is loaded
+    there from the store first, and the record fills the current scope only. Found in review, 2026-12-22: without it
+    the record was loaded into the cache above, as if it were the stored object.
 - **`existing_instance()` of a `default_cache` class in a scope with its own cache** set the ID values of the lookup in
   that scope's cache, in a temporary entry that nothing removed: the destructor looks for it in the origin cache, and only
   for an object that got no ID. A later lookup, made at the same address, found it, and took its value for an ID trait it
@@ -297,6 +301,8 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
   hold off a read in another.
 - `core_10x/unit_tests/test_lazy_ref_double_load.py`: `load()` and `load_many()` of an object still to load above, of a
   `global_cache` class, and of an object already loaded above.
+- `core_10x/testlib/traitable_history_tests.py`: `as_of()` in a scope with its own cache, of an object still to load
+  above.
 - `core_10x/unit_tests/test_traitable_id.py`: `id_trait_values()` and `morph()` of an object made above, in each kind of
   scope with its own cache.
 - `core_10x/unit_tests/test_traitable.py`: `existing_instance()` of a `global_cache` class in a scope with its own cache.
