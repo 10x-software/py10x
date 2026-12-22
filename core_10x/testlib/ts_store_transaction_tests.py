@@ -584,6 +584,40 @@ class TestSaveIfChanged:
         assert A.collection(colls[A]).count() == 0  # ... but filtered out by save()
 
     @pytest.fixture
+    def with_setters(self, ts_instance):
+        class S(Traitable, custom_collection = True):
+            i: int      = T(T.ID)
+            label: str  = T()
+            value: int  = T()
+
+            def i_set(self, trait, value) -> RC:
+                self.label = f'#{value}'    #-- an ID trait's setter that fills another trait
+                return self.raw_set_trait_value(trait, value)
+
+            def value_set(self, trait, value) -> RC:
+                return RC(False, 'value must not be negative') if value < 0 else self.raw_set_trait_value(trait, value)
+
+        coll = f'save_if_changed#s#{uuid7().hex}'
+        with ts_instance:
+            S(i = 1, value = 1, _collection_name = coll, _replace = True).save().throw()
+            yield S, coll
+
+        ts_instance.delete_collection(coll)
+
+    def test_save_if_changed_does_not_track_a_stored_object_that_is_only_constructed(self, with_setters):
+        S, coll = with_setters
+        with SaveIfChanged(auto_save = False) as tracker:
+            S(i = 1, _collection_name = coll)   #-- what its ID setter sets is not a change
+            assert tracker.tracked_objects() == []
+
+    def test_save_if_changed_does_not_track_an_object_whose_construction_fails(self, with_setters):
+        S, coll = with_setters
+        with SaveIfChanged(auto_save = False) as tracker:
+            with pytest.raises(ValueError, match = 'must not be negative'):
+                S(i = 1, label = 'half', value = -1, _collection_name = coll, _update = True)   #-- label is set, then value fails
+            assert tracker.tracked_objects() == []
+
+    @pytest.fixture
     def owner(self, ts_instance):
         """A factory (the leak check forbids yielding a Traitable) for an object holding embedded ones, saved with part.value == 1."""
 

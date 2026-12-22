@@ -209,7 +209,8 @@ void BTraitable::initialize(const py::dict& trait_values, const bool replace_exi
                 return;
         }
 
-        const OriginCacheScope scope(origin_cache());
+        //-- always a processor of its own: a tracker on the same cache hears of the object once, in post_initialize()
+        const OriginCacheScope scope(origin_cache(), current->flags());
         const auto proc = ThreadContext::current_traitable_proc();
 
         //-- setting trait values (not calling set_values() for performance reasons and throwing immediately on error

@@ -174,7 +174,7 @@ public:
     void                    invalidate_trait_value(BTraitable* obj, const BTrait* trait) const;
     void                    invalidate_trait_value(BTraitable* obj, const BTrait* trait, const py::args& args) const;
 
-    //-- end of BTraitable::initialize(): called once, though its sets may run under a processor of their own, unseen here
+    //-- end of BTraitable::initialize(), which sets values via its own temporary processor, unseen here
     virtual void            post_initialize(BTraitable* obj, bool non_id_values_set)    {}
 
     bool                    is_valid(const BTraitable* obj, const BTrait* trait) const;
@@ -257,8 +257,8 @@ public:
     //-- with the current processor's flags; none is entered if the current processor is on that cache already
     explicit OriginCacheScope(XCache* cache);
 
-    //-- always a processor of its own, with these flags, as a lazy load needs: it loads in debug mode only if the reference
-    //-- was made in it, and a tracker on the same cache must not take a load for a change
+    //-- always a processor of its own, with these flags: a tracker on the same cache sees nothing of what runs under it.
+    //-- A lazy load needs it (not a change, and in debug mode only if the reference was made in it), and so does initialize()
     OriginCacheScope(XCache* cache, unsigned flags);
 
     OriginCacheScope(const OriginCacheScope&)               = delete;
