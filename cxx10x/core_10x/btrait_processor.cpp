@@ -9,8 +9,6 @@
 #include "btraitable_processor.h"
 #include "thread_context.h"
 
-#include <optional>
-
 
 py::object BTraitProcessor::get_value_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait) {
     const auto & tid = obj->tid();
@@ -202,27 +200,15 @@ py::object BTraitProcessor::raw_set_value_on_graph(const BTraitableProcessor* pr
 //  - may not be set or invalidated
 //======================================================================================================================
 
-namespace {
-    //-- The getter runs under a processor on the object's origin cache, not under the one that first reads the trait.
-    //-- This way the EVAL_ONCE value does not depend on the scope where it was first evaluated.
-    class EvalOnceScope {
-        std::optional<BTraitableProcessor::Use> m_use;
-
-    public:
-        EvalOnceScope(const BTraitableProcessor* proc, XCache* origin_cache) {
-            if (origin_cache != proc->cache())
-                m_use.emplace(BTraitableProcessor::create_with_cache(origin_cache, proc->flags()), true);
-        }
-    };
-}
-
 py::object EvalOnceProc::get_value_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait) {
     const auto cache = obj->origin_cache();    // Eval Once trait must be evaluated in origin cache
     const auto node = cache->find_or_create_node(obj, trait, NODE_TYPE::BASIC, true);
     if(node->is_valid())
         return node->value();
 
-    const EvalOnceScope scope(proc, cache);
+    //-- the getter runs in the origin cache too, not in the scope that first reads the trait: this way the EVAL_ONCE value
+    //-- does not depend on the scope where it was first evaluated
+    const OriginCacheScope scope(cache);
     auto value = trait->wrapper_f_get(obj);
     node->assign(value);
     return value;
@@ -234,7 +220,7 @@ py::object EvalOnceProc::get_value_off_graph(BTraitableProcessor* proc, BTraitab
     if(node->is_valid())
         return node->value();
 
-    const EvalOnceScope scope(proc, cache);
+    const OriginCacheScope scope(cache);
     auto value = trait->wrapper_f_get(obj, args);
     node->assign(value);
     return value;

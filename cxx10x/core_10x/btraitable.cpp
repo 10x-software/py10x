@@ -34,10 +34,8 @@ OriginScope::OriginScope(const BTraitable* obj) {
     if (!obj->my_class()->is_scenario_result())
         return;     //-- all that any other object pays
 
-    const auto proc = ThreadContext::current_traitable_proc();
-    const auto origin = obj->origin_cache();
-    if (origin != proc->cache() && proc->cache()->in_scenario())
-        m_use.emplace(BTraitableProcessor::create_with_cache(origin, proc->flags()), true);
+    if (ThreadContext::current_traitable_proc()->cache()->in_scenario())
+        m_scope.emplace(obj->origin_cache());
 }
 
 //======================================================================================================================
@@ -132,7 +130,7 @@ py::object BTraitable::lazy_load_if_needed() {
 
     //-- in debug mode only if made in it and still in it: one made outside loads as it would there
     const auto debug = flags & ThreadContext::current_traitable_proc()->flags() & BTraitableProcessor::DEBUG;
-    auto use = BTraitableProcessor::Use(BTraitableProcessor::create_with_cache(origin_cache(), debug), true);
+    const OriginCacheScope scope(origin_cache(), debug);
     clear_lazy_load_flags(flags);
     const auto serialized_data = _reload(flags & XCache::LOAD_REV_ONLY);
     set_lazy_load_flags(flags & BTraitableProcessor::DEBUG); // -- only keep the debug flag, if set
@@ -211,7 +209,7 @@ void BTraitable::initialize(const py::dict& trait_values, const bool replace_exi
                 return;
         }
 
-        auto use = BTraitableProcessor::Use(BTraitableProcessor::create_with_cache(origin_cache(), current->flags()), true);
+        const OriginCacheScope scope(origin_cache());
         const auto proc = ThreadContext::current_traitable_proc();
 
         //-- setting trait values (not calling set_values() for performance reasons and throwing immediately on error
@@ -273,9 +271,7 @@ bool BTraitable::accept_existing(const py::dict& trait_values, const bool ignore
 
     //-- in the origin cache, as initialize(): for an object of a global_cache class it may not be the current one, and the
     //-- temporary entry made for the ID values would stay in the current cache, for a later object at the same address
-    std::optional<BTraitableProcessor::Use> in_origin_cache;
-    if (const auto current = ThreadContext::current_traitable_proc(); !origin_cache_is(current->cache()))
-        in_origin_cache.emplace(BTraitableProcessor::create_with_cache(origin_cache(), current->flags()), true);
+    const OriginCacheScope scope(origin_cache());
 
     if (BRC rc(set_values(trait_values, ignore_unknown_traits)); !rc)
         throw py::value_error(py::str(rc.error()));
@@ -569,9 +565,9 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     const auto origin_cache = obj->origin_cache();
     //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
     const ProcLock lock(origin_cache->mutex());
-    std::optional<BTraitableProcessor::Use> in_origin_cache;
-    if (const auto current = ThreadContext::current_traitable_proc(); to_load && origin_cache != current->cache())
-        in_origin_cache.emplace(BTraitableProcessor::create_with_cache(origin_cache, current->flags()), true);
+    std::optional<OriginCacheScope> scope;
+    if (to_load)
+        scope.emplace(origin_cache);
 
     obj->clear_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST);
     obj->deserialize_traits(serialized_data);

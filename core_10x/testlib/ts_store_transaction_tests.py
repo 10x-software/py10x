@@ -151,6 +151,18 @@ class TestSaveIfChanged:
         for coll_name in coll_names:
             ts_instance.delete_collection(coll_name)
 
+    def test_save_if_changed_does_not_take_a_lazy_load_for_a_change(self, data):
+        a, _    = data()
+        a.value = 1
+        a.save().throw()
+        cls, coll_name, i = a.__class__, a._collection_name, a.i
+        a.evict_from_cache()
+
+        ref = cls.existing_instance(i = i, _collection_name = coll_name)   #-- not loaded yet
+        with SaveIfChanged(auto_save = False) as tracker:
+            assert ref.value == 1       #-- loaded here, under the tracker
+            assert tracker.tracked_objects() == []
+
     def test_save_if_changed_filters_by_classes(self, data, with_transactions):  # noqa: F811
         a, b = data()
 

@@ -97,9 +97,8 @@ A general fix to `EVAL_ONCE`, not related to the global cache: it changes every 
 - **Before.** `EvalOnceProc::get_value_off_graph` kept the node in the object's origin cache, but ran the getter under the
   current processor. So the getter read the values of whichever scope read the trait first, and what it made
   or loaded was in that scope's cache: the kept value could hold an object that died with the scope.
-- **Now.** Both overloads run the getter under a processor on the origin cache
-  (`create_with_cache(origin_cache, flags)`), as a lazy load does, unless the origin cache is the current one. Setting and
-  invalidating stay refused.
+- **Now.** Both overloads run the getter under a processor on the origin cache (`OriginCacheScope`), as a lazy load
+  does, unless the current processor is on that cache already. Setting and invalidating stay refused.
 - **What changes for a user.** A getter no longer sees a value set in the scope it is read in, only what the origin cache
   has. Read below the object's scope, it runs on its own exec stack: what it reads is not a dependency of the getter that
   read the trait.

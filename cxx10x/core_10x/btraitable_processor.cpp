@@ -633,6 +633,15 @@ XCache* BTraitableProcessor::default_cache() const {
     return m_default_cache ? m_default_cache : XCache::default_cache();
 }
 
+OriginCacheScope::OriginCacheScope(XCache* cache) {
+    if (const auto current = BTraitableProcessor::current(); cache != current->cache())
+        m_use.emplace(BTraitableProcessor::create_with_cache(cache, current->flags()), true);
+}
+
+OriginCacheScope::OriginCacheScope(XCache* cache, const unsigned flags) {
+    m_use.emplace(BTraitableProcessor::create_with_cache(cache, flags), true);
+}
+
 BTraitableProcessor::Use::Use(BTraitableProcessor *proc, bool temp) : m_temp(temp) {
     ThreadContext::traitable_proc_push(proc);
 }
