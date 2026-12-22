@@ -186,15 +186,26 @@ comes after.
   one of a cache that is not above it; taking again one it holds is allowed. The kernel keeps, per thread, the caches
   whose mutexes it holds; only shared ones pay. It raises before any wait, and every time, even when no other thread is
   in the way. A release removes its own entry, as an `UpwardDepsOff` block can end out of order.
-- **To sort,** the cases met so far:
-  - One shared processor, entered by several threads with `get_shared()`: what `docs/threads` and the tests cover.
-  - Nested `get_shared()` blocks at top level, with no getter or setter between them: no mutex is held from one read to
-    the next.
-  - A read, in a shared processor, of the caches above it: a lookup, upward.
-  - A getter that enters another shared processor with `get_shared()`: of another thread, of another chain of caches,
-    or, with 0f, below its own cache. Deadlock-prone if another thread does the reverse.
-  - A setter of a global object, or a `load_data` or a deserializer during a load into the global cache, that enters a
-    shared processor (phase 1): the same, with the global cache's mutex held.
+- **The patterns,** in the terms of the code that uses shared processors. A calculation here is a getter, a setter, or
+  a load, which hold the mutex of their cache while they run.
+  - Supported, as far as known:
+    - Several threads working in one shared graph, each entering it with `get_shared()`.
+    - Moving from one shared graph to another between calculations: `get_shared()` blocks one after the other or nested
+      at top level, with no getter or setter running between them.
+    - A calculation in a shared graph that reads objects of the scopes above it, the global cache in phase 1 included.
+  - Deadlock-prone, to document or to stop:
+    - **Waiting, in a calculation, for a thread that works in the same shared graph,** e.g. a getter that hands parts of
+      its work to worker threads entering its graph, and waits for them. The getter holds the graph's mutex, and the
+      workers wait for it. It deadlocks every time, with no other calculation needed (checked 2026-12-22). The refused
+      lock doesn't stop it: the getter holds a mutex and waits for a thread, not for a mutex.
+    - **Two shared graphs that call into each other:** a calculation in one that reads from the other with
+      `get_shared()`, while another thread's calculation does the reverse. It deadlocks when the two overlap (checked
+      2026-12-21).
+    - With 0f: **a calculation that reads from a shared graph made below its own scope,** e.g. a getter computed in a
+      thread's default cache that enters a shared graph made from it while worker threads use that graph. It works today.
+    - In phase 1: **reference data that reads live data while it is made or loaded,** i.e. a setter of a global object,
+      its `load_data` or a deserializer, that reads from a shared graph, while a thread in that graph reads a global
+      object.
 
 ### 0f. A mutex on every cache, in place of the one at `m_root` (proposed, not built)
 
