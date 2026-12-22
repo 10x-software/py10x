@@ -70,7 +70,7 @@ All four were in the kernel before phase 0. They show when an object's origin ca
 - **`id_trait_values()` and `morph()` in a scope with its own cache,** on an object made above it, raised "ID trait not
   yet computed": `BTraitable::id_trait_values` read each ID trait in the current cache only, where the object has no
   nodes until they are read there on the graph. It had done so since it was written (`277fa874`, 2026-10-07). Found while
-  prototyping phase 1, 2026-12-19. Now it reads each one as a read does, through `BTraitableProcessor::node_as_seen`
+  prototyping phase 1, 2026-12-19. Now it reads each one as a read does, through `BTraitableProcessor::find_node`
   (0e), under the processor's mutex. The one caller in this tree is the quote override in `xx_fin/xxfin/mkt_quotable.py`.
 
 **Not changed.** In a scope below an object's own, `evict_from_cache()` is refused and a `READ_ONLY` trait can be given a
@@ -157,9 +157,9 @@ above it, and for a `global_cache` object made in it.
     for an object that isn't usable in the current scope they raise "not usable", as a read does, where they returned
     false.
 - The narrower way, not taken: change the processor's `is_set` only, not `BasicNode::is_set()`.
-- **Follow-up, not built: one definition of the node a read uses.** `node_as_seen` is used by `is_set()`, `is_valid()` and
-  `id_trait_values()`. The get makes the same lookup its own way. Off the graph, after `find_or_create_object_cache()`
-  (which checks and loads the object), it could take `node_as_seen`: the two differ only when the current cache has a
+- **Follow-up, not built: one definition of the node a read uses.** `BTraitableProcessor::find_node` is used by
+  `is_set()`, `is_valid()` and `id_trait_values()`. The get makes the same lookup its own way. Off the graph, after `find_or_create_object_cache()`
+  (which checks and loads the object), it could take that `find_node`: the two differ only when the current cache has a
   computed node that isn't set, and off the graph that is an `EVAL_ONCE` value, which `EvalOnceProc` reads anyway. On the
   graph the get creates the node and imports into it, but its first two steps are the same lookup, so a helper shared by
   both would keep it in one place. Not tried.

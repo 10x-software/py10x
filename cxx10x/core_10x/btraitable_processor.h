@@ -221,9 +221,10 @@ public:
         ~Use();
     };
 
-    //-- the node a get would take its value from, as this scope sees it; nothing is created or imported. No lock: the caller's
-    [[nodiscard]] BasicNode* node_as_seen(const BTraitable* obj, const BTrait* trait) const;
-    [[nodiscard]] BasicNode* node_as_seen(const BTraitable* obj, const BTrait* trait, const py::args& args) const;
+    //-- the node a get would take its value from, in this cache or above it (XCache::find_node looks in one cache only).
+    //-- Nothing is created or imported. No lock: the caller's
+    [[nodiscard]] BasicNode* find_node(const BTraitable* obj, const BTrait* trait) const;
+    [[nodiscard]] BasicNode* find_node(const BTraitable* obj, const BTrait* trait, const py::args& args) const;
 
 protected:
     void                    check_thread() const;       //-- the Guard: only its creator and get_shared() callers may enter it
