@@ -57,6 +57,10 @@ All four were in the kernel before phase 0. They show when an object's origin ca
   cache's mutex for the whole load. `lazy_load_if_needed` takes it before it reads `LOAD_REQUIRED`, which is cleared
   before the values are set: a thread that finds the flag cleared has waited for them, whatever mutex its own processor
   holds. A trait read is 1 to 2% slower for it on a Debug kernel (2026-12-20).
+  - `_reload` reads the flag too, before it calls `lazy_load_if_needed`. It takes the mutex before that read: otherwise,
+    while the load waits for the mutex, another thread's load clears the flag, the load returns nothing, and `reload()`
+    returns `False` as for an object that is not in the store. Found in review, 2026-12-22. So a `reload()` holds the
+    origin cache's mutex for its whole length, its write into the current scope included.
 - **`load()` / `load_many()` of an object still to load in a cache above** put its values in the current cache and marked
   it loaded above: after the current scope the object was empty, and never loaded again. It happened to any class, when
   the scope above had a reference to the object that wasn't loaded yet, and to every `default_cache` class in a scope
@@ -128,8 +132,8 @@ do the fill for all three.
   right only for an object still to load. As built, `deserialize_object` holds the origin cache's mutex for both. Before
   phase 1 that is the current cache's too: `mutex()` is kept at `m_root`, the top of a cache's parent chain, and the two
   caches have the same. It is another one once the origin cache can be the global cache.
-- **`reload()`'s write into the current scope gets a mutex by going through the function.** Today it has none around it:
-  each trait set takes the mutex separately.
+- **`reload()`'s write into the current scope gets the current cache's mutex by going through the function.** As built
+  (0a), `_reload` holds the origin cache's for a whole `reload()`: before phase 1 it is the same mutex.
 - **The lazy path takes the mutex before it reads `LOAD_REQUIRED`, and holds it through `load_data` and the fill** (built,
   0a). With only the fill under it, another thread sees the flag cleared and reads an empty object.
 - **What stays in the callers.** In `lazy_load_if_needed`: the refusal of a lazy reference to a non-storable object, the
@@ -298,7 +302,7 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
 ### Tests for phase 0
 
 - `core_10x/unit_tests/test_threads.py`: a `reload()` and a `load()` in one thread of a processor shared between threads
-  hold off a read in another.
+  hold off a read in another; a `reload()` that waited for another thread's load succeeds.
 - `core_10x/unit_tests/test_lazy_ref_double_load.py`: `load()` and `load_many()` of an object still to load above, of a
   `global_cache` class, and of an object already loaded above.
 - `core_10x/testlib/traitable_history_tests.py`: `as_of()` in a scope with its own cache, of an object still to load

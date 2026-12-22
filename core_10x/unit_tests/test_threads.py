@@ -82,6 +82,16 @@ class Stored(Traitable):
         return super().load_data(id)
 
 
+class ReadsLate(Traitable):
+    name: str   = RT(T.ID)
+    value: int  = RT()
+
+    def value_get(self) -> int:
+        GETTER_INSIDE.set()
+        time.sleep(0.2)     #-- B's thread calls reload() meanwhile, and waits for this getter
+        return Stored.existing_instance(name = self.name).price     #-- loads the reference
+
+
 class SlowToFill(Traitable):
     name: str   = T(T.ID)
     price: int  = T()
@@ -102,14 +112,15 @@ class Holder(Traitable):
     payload: list   = RT()
 
 
-A_INSIDE    = threading.Event()
-ORDER       = []
-SLOW_INSIDE = threading.Event()
-BLOCK_OPEN  = threading.Event()
-BLOCK_ORDER = []
-LOAD_INSIDE = threading.Event()
-RELEASED    = threading.Event()
-FILL_INSIDE = threading.Event()
+A_INSIDE        = threading.Event()
+ORDER           = []
+SLOW_INSIDE     = threading.Event()
+BLOCK_OPEN      = threading.Event()
+BLOCK_ORDER     = []
+LOAD_INSIDE     = threading.Event()
+RELEASED        = threading.Event()
+FILL_INSIDE     = threading.Event()
+GETTER_INSIDE   = threading.Event()
 
 
 def run_in_threads(*fs) -> list:
@@ -341,6 +352,31 @@ def test_a_reload_in_one_thread_holds_off_another(ts_instance, request):
         assert run_in_threads(reload, read) == [True, 5]
 
     assert CALLS[name] == 1
+
+
+def test_a_reload_that_waited_for_another_threads_load_succeeds(ts_instance, request):
+    """reload() reads the load flag under the mutex: a load made while it waited is not taken for nothing in the store."""
+    name = request.node.name
+    with ts_instance:
+        with BTP.create_root():
+            Stored(name = name, price = 5, _update = True).save().throw()
+
+        with GRAPH_ON(share = name):
+            stored = Stored.existing_instance(name = name)
+
+        CALLS[name] = 0
+        GETTER_INSIDE.clear()
+
+        def read():
+            with BTP.get_shared(name):
+                return ReadsLate(name = name).value
+
+        def reload():
+            assert GETTER_INSIDE.wait(TIMEOUT)
+            with BTP.get_shared(name):
+                return stored.reload()
+
+        assert run_in_threads(read, reload) == [5, True]
 
 
 def test_a_load_in_one_thread_holds_off_another(ts_instance, request):

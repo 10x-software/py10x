@@ -641,6 +641,9 @@ void BTraitable::deserialize_traits(const py::dict& trait_values) {
 
 py::object BTraitable::_reload(const bool rev_only) {
     if (const auto cls = my_class(); cls->may_exist_in_store() && m_tid.is_valid()) {
+        //-- taken before the flag is read, as in lazy_load_if_needed(): while that waits for the mutex, another thread's load
+        //-- clears the flag, and it would return nothing, as for an object that is not in the store
+        const ProcLock lock(origin_cache()->mutex());
         const auto needs_lazy_load = lazy_load_flags() & XCache::LOAD_REQUIRED;
         const auto loaded_data = needs_lazy_load ? lazy_load_if_needed() : cls->load_data(id());
         if (loaded_data.is_none())
