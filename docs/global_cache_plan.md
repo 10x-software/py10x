@@ -90,6 +90,20 @@ as in the object's own scope.
 **Found, and fixed with 0e:** an ID trait could be changed in a scope below its object's, as a what-if, and the object then
 disagreed with its ID. The check asks `is_set()`, so it had that bug's cause.
 
+**Found, not fixed:** in a scope with its own cache, `reload()`, `load()` and `as_of()` of an object made above raise
+`TypeError: Trying to modify EVAL_ONCE trait` if its class stores an `EVAL_ONCE` trait that is already valid. Found in
+review, 2026-12-22; `reload()` does so before phase 0 too, by the code.
+
+- An `EVAL_ONCE` value is kept in the object's origin cache, as a node that is valid and not set. A fill
+  (`BTraitable::deserialize_traits`) skips such a trait if `is_valid()` says it has its value, and sets it otherwise: a set
+  is accepted only until the trait is valid.
+- `is_valid()` asks the current cache, then the caches above for a node that is set or invalid (0e). The `EVAL_ONCE` node
+  is neither, and it is not in the current cache: below the object's scope the answer is `False`, though a read returns
+  the value without computing it. So the fill sets the trait, and the set is refused.
+- The fix: for an `EVAL_ONCE` trait, `is_valid()` asks the origin cache, where its read looks. `as_of()` then shows the
+  object's own `EVAL_ONCE` value, not the past revision's, as it does in the object's own scope.
+- In this tree, `VaultResourceAccessor.last_updated` is the one stored `EVAL_ONCE` trait outside `core_10x/attic`.
+
 ### 0b. `global_cache` replaces `default_cache` as the class parameter: the name only
 
 - `class Ccy(NamedTraitable, global_cache = True)`. `s_default_cache` is `s_global_cache`, and
