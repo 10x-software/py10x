@@ -17,9 +17,10 @@ follows.
 **Decided 2026-12-20, phase 0: prep.** What doesn't need the global cache comes first: the existing issues found while
 prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change. As built:
 
-- Three existing issues are fixed. A load holds the mutex of the object's origin cache (`XCache::mutex()`), taken before
+- Four existing issues are fixed. A load holds the mutex of the object's origin cache (`XCache::mutex()`), taken before
   `LOAD_REQUIRED` is read. `load()` and `load_many()` load an object that is still to load in its origin cache.
-  `existing_instance()` sets the ID values of its lookup in the origin cache.
+  `existing_instance()` sets the ID values of its lookup in the origin cache. `id_trait_values()` and `morph()` read an
+  object's ID traits as a read does, in the caches above too.
 - A class parameter `global_cache = True` replaces `default_cache = True`, with no alias. In phase 0 it is the name only:
   the objects stay on the default cache.
 - An `EVAL_ONCE` getter runs in its object's origin cache. This is a general fix to `EVAL_ONCE`, not related to the global

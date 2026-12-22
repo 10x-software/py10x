@@ -48,7 +48,7 @@ and 0h is deferred. The letters name the parts; the order of work is at the end.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
-All three were in the kernel before phase 0. They show when an object's origin cache isn't the current one. That is what
+All four were in the kernel before phase 0. They show when an object's origin cache isn't the current one. That is what
 `default_cache = True` does in a scope with its own cache, and what phase 1 does everywhere.
 
 - **A load that starts outside a read or a write didn't hold the mutex of the object's origin cache** (`XCache::mutex()`).
@@ -64,10 +64,14 @@ All three were in the kernel before phase 0. They show when an object's origin c
   loaded above is refreshed in the current scope only, as before, and as `reload()` does.
 - **`existing_instance()` of a `default_cache` class in a scope with its own cache** set the ID values of the lookup in
   that scope's cache, in a temporary entry that nothing removed: the destructor looks for it in the origin cache, and only
-  for an object that got
-  no ID. A later lookup, made at the same address, found it, and took its value for an ID trait it didn't give: in a loop
-  of a lookup that finds nothing and one by name alone, 860 of 2000 missed the stored object. Now
+  for an object that got no ID. A later lookup, made at the same address, found it, and took its value for an ID trait it
+  didn't give: in a loop of a lookup that finds nothing and one by name alone, 860 of 2000 missed the stored object. Now
   `BTraitable::accept_existing` runs in the origin cache, as `initialize()` does.
+- **`id_trait_values()` and `morph()` in a scope with its own cache,** on an object made above it, raised "ID trait not
+  yet computed": `BTraitable::id_trait_values` read each ID trait in the current cache only, where the object has no
+  nodes until they are read there on the graph. It had done so since it was written (`277fa874`, 2026-10-07). Found while
+  prototyping phase 1, 2026-12-19. Now it reads each one as a read does, through `BTraitableProcessor::node_as_seen`
+  (0e), under the processor's mutex. The one caller in this tree is the quote override in `xx_fin/xxfin/mkt_quotable.py`.
 
 **Not changed.** In a scope below an object's own, `evict_from_cache()` is refused and a `READ_ONLY` trait can be given a
 what-if value: both are deliberate. A `default_cache` object made in a scope with its own cache lives in the default cache,
@@ -153,6 +157,12 @@ above it, and for a `global_cache` object made in it.
     for an object that isn't usable in the current scope they raise "not usable", as a read does, where they returned
     false.
 - The narrower way, not taken: change the processor's `is_set` only, not `BasicNode::is_set()`.
+- **Follow-up, not built: one definition of the node a read uses.** `node_as_seen` is used by `is_set()`, `is_valid()` and
+  `id_trait_values()`. The get makes the same lookup its own way. Off the graph, after `find_or_create_object_cache()`
+  (which checks and loads the object), it could take `node_as_seen`: the two differ only when the current cache has a
+  computed node that isn't set, and off the graph that is an `EVAL_ONCE` value, which `EvalOnceProc` reads anyway. On the
+  graph the get creates the node and imports into it, but its first two steps are the same lookup, so a helper shared by
+  both would keep it in one place. Not tried.
 - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
   `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
   (0a). The change of `is_set()` closes that, with no change to the two callers:
@@ -287,6 +297,8 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
   hold off a read in another.
 - `core_10x/unit_tests/test_lazy_ref_double_load.py`: `load()` and `load_many()` of an object still to load above, of a
   `global_cache` class, and of an object already loaded above.
+- `core_10x/unit_tests/test_traitable_id.py`: `id_trait_values()` and `morph()` of an object made above, in each kind of
+  scope with its own cache.
 - `core_10x/unit_tests/test_traitable.py`: `existing_instance()` of a `global_cache` class in a scope with its own cache.
   An ID trait below its object's scope, and of an object not loaded yet (0e); `is_set()` and `is_valid()` in each kind of
   scope with its own cache, and on an object not loaded yet; a nested scope that sees its parent scope's value.

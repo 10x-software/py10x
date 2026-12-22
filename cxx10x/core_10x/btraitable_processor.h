@@ -221,11 +221,12 @@ public:
         ~Use();
     };
 
-protected:
-    void                    check_thread() const;       //-- the Guard: only its creator and get_shared() callers may enter it
-
+    //-- the node a get would take its value from, as this scope sees it; nothing is created or imported. No lock: the caller's
     [[nodiscard]] BasicNode* node_as_seen(const BTraitable* obj, const BTrait* trait) const;
     [[nodiscard]] BasicNode* node_as_seen(const BTraitable* obj, const BTrait* trait, const py::args& args) const;
+
+protected:
+    void                    check_thread() const;       //-- the Guard: only its creator and get_shared() callers may enter it
 
     virtual py::object      do_set_trait_value(BTraitable *obj, const BTrait *trait, const py::object &value);
     virtual py::object      do_set_trait_value(BTraitable* obj, BTrait* trait, const py::object& value, const py::args& args);
