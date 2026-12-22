@@ -58,17 +58,22 @@ turns.
   deadlock some of the time; it deadlocks today already, between two threads that each enter the other's shared graph.
   The kernel keeps, per thread, the caches whose mutexes it holds. Built before 0f, on today's mutexes (the plan's 0h).
 
-**Open, to be discussed.** The plan's open issues 3 and 4, and its pending decision 1, have the detail.
+**Decided 2026-12-22, by IAP and AMD.**
 
-- `READ_ONLY` traits on a `global_cache` class: no scope is the global cache, so in phase 1 such a trait could be given
-  a what-if value in every scope. Proposed: refuse one when the class is defined.
+- No `GLOBAL_CACHE()` scope, to work on the global cache itself (the plan's pending decision 1). Global objects are like
+  constants of the process: changing one for every thread is not allowed. The global cache is only written implicitly,
+  by the nodes of `global_cache` objects, and a scope on it would take its mutex before those of the caches below, the
+  reverse of the order phase 1 needs. `evict_from_cache()` is refused for them in every scope. Ingesting a quote inside
+  a scenario is not a use case for it: decided, it is not to be done.
+- `READ_ONLY` traits on a `global_cache` class are allowed, with no check of their own (the plan's open issue 3). The
+  global cache is written only by a constructor and by a load, and `READ_ONLY` holds in both: a constructor given a
+  value for it fails unless the trait has a setter, and a load leaves it to its getter. Below the global cache a what-if
+  value is allowed, as below any object's own scope.
+
+**Open, to be discussed.** The plan's open issue 4 has the detail.
+
 - A handle made in a scope that has read an object of the scope above belongs to that scope, not to the one the object
   lives in. So `evict_from_cache()` on it is accepted, and it is not usable after its scope.
-- A `GLOBAL_CACHE()` scope, to work on the global cache itself (the plan's pending decision 1). IAP proposes none: the
-  global cache is only written implicitly, by the nodes of `global_cache` objects, and a scope on it would take its
-  mutex before those of the caches below, the reverse of the order phase 1 needs (the current processor's mutex first,
-  then the global cache's). `evict_from_cache()` then stays refused for them. Ingesting a quote inside a scenario is not
-  a use case for it: decided, it is not to be done.
 
 **Decided, phase 1: the global cache.**
 

@@ -352,8 +352,8 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
 - **Where values live.** As today: what an object is created or loaded with is on its origin cache, now shared by all threads;
   what is set or computed later is in the current cache. Two consequences:
   - A thread's default cache is now a child of the origin, not the origin itself. So a value set on a `Ccy` in the main
-    thread's default cache is seen by that thread only, until the object is saved and loaded elsewhere. A scope that works
-    on the global cache itself is pending decision 1, and not needed here.
+    thread's default cache is seen by that thread only, until the object is saved and loaded elsewhere. There is no
+    scope that works on the global cache itself (pending decision 1, decided).
   - A read on the graph imports the value of the cache above by deep copy (`XCache::find_or_create_node`). Each
     `GRAPH_ON()`, `INTERACTIVE()` and `Scenario` then has its own copy of, say, a calendar's days. It is so today; measure
     it before changing anything. A read off the graph, in a thread's default cache or in a `GRAPH_OFF()`, takes the value
@@ -361,8 +361,9 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
 - **`EVAL_ONCE` on a global class** is kept on the global cache, so it's computed once per process, or once per root. Since
   phase 0 its getter runs there too: it sees no what-if value of the scope that reads it.
 - **No scope is the global cache,** so a global object is always used below its own scope, in a thread's default cache
-  too (from the prototype). `evict_from_cache()` is refused everywhere until pending decision 1, and for good if that is settled as
-  proposed. `READ_ONLY` is open issue 3, and `is_set()` is fixed in phase 0 (0e).
+  too (from the prototype). `evict_from_cache()` is refused in every scope, and a `READ_ONLY` trait can be given a
+  what-if value in every scope: global objects are like constants of the process, and are not changed for every thread
+  (pending decision 1 and open issue 3, decided). `is_set()` is fixed in phase 0 (0e).
 - **One store per process for these classes.** An object is loaded once, from the store that is current at its first use, and
   every thread then sees it. Test isolation must clear the global cache.
 - **Memory.** Global objects are never freed. Fine for reference data; not for quotes, curves or instruments.
@@ -494,25 +495,31 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
 - `evict_from_cache()` and `READ_ONLY` work as designed below an object's scope (2026-12-20). The evict message says
   "the scope that made it"; "the scope it lives in" would be accurate for a `global_cache` object.
 - A quote is not to be ingested inside a scenario, so that is not a use case for a `GLOBAL_CACHE()` scope (2026-12-20).
+- No `GLOBAL_CACHE()` scope (IAP and AMD, 2026-12-22): global objects are like constants of the process, so changing one
+  for every thread is not allowed. Pending decision 1 has the detail.
+- `READ_ONLY` traits on a `global_cache` class are allowed, with no check of their own (IAP and AMD, 2026-12-22). Open
+  issue 3 has the detail.
 - `VaultUser` is global.
 - `f.value` and `f.cache` are settled with the move of `@cache` to C++.
 - A memoized value is looked into for traitables by a recursive check of containers (item 6). Not taken: a declaration
   on the function (`@cache(traitables = True)`) or its return annotation.
 
-**Pending**
+**Pending, now decided**
 
 1. **A scope that works on the global cache itself** (`GLOBAL_CACHE()`, like `DEFAULT_CACHE()`): what is made, set or saved in
    it is on the global cache, whatever the current scope is.
    - Use case: editing a global object for all threads, e.g. a new holiday in a calendar.
    - Use case, from the prototype: it is the only scope a global object lives in, so the only one where it could be
      evicted, and where a `READ_ONLY` trait would be refused (open issue 3).
-   - **Proposed (IAP, 2026-12-20): no such scope.** The global cache is only written implicitly, by the nodes of
-     `global_cache` objects: what they are made or loaded with. And a scope on the global cache would take its mutex
-     first and the mutexes of the caches below second, the reverse of the order above (item 2, "The order of the
-     mutexes"): a deadlock. To discuss. If so:
-     - `evict_from_cache()` stays refused for a global object, in every scope.
-     - Open issue 3 has one option left: refuse a `READ_ONLY` trait on a `global_cache` class.
-     - A global object edited for all threads needs another answer.
+   - **Decided (IAP and AMD, 2026-12-22): no such scope.** Global objects are like constants of the process: changing
+     one for every thread is not allowed. The global cache is only written implicitly, by the nodes of `global_cache`
+     objects: what they are made or loaded with (proposed by IAP, 2026-12-20). And a scope on the global cache would take
+     its mutex first and the mutexes of the caches below second, the reverse of the order above (item 2, "The order of
+     the mutexes"): a deadlock. So:
+     - `evict_from_cache()` is refused for a global object, in every scope.
+     - A global object edited for all threads, e.g. a calendar given a new holiday, is not supported: a value set on it
+       stays in the scope that sets it, as on any object.
+     - A `READ_ONLY` trait needs no scope to be refused in (open issue 3).
 
 **Open issues, to be discussed next**
 
@@ -555,10 +562,17 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
        that means objects of any class reached from a global one are never freed (item 2, "Memory").
    - The class-level check stays withdrawn.
 2. **`is_set()` below an object's scope.** Decided 2026-12-21: a bug, fixed in phase 0 (0e, built).
-3. **`READ_ONLY` traits on a `global_cache` class.** No scope is the global cache, so in phase 1 such a trait could be given
-   a what-if value in every scope, a thread's default cache too: it would look as if `READ_ONLY` didn't work. Proposed for discussion:
-   refuse a `READ_ONLY` trait on a `global_cache` class when the class is defined. A `GLOBAL_CACHE()` scope (pending
-   decision 1) would be the alternative. IAP proposes there is no such scope: refusing is then the only option.
+3. **`READ_ONLY` traits on a `global_cache` class.** No scope is the global cache, so in phase 1 such a trait can be given
+   a what-if value in every scope, a thread's default cache too. It was proposed to refuse such a trait when the class is
+   defined.
+   - **Decided (IAP and AMD, 2026-12-22): allowed, with no check of its own.** The global cache is written only by a
+     constructor and by a load, and `READ_ONLY` holds in both: a constructor given a value for it fails, unless the trait
+     has a setter, which takes the value; a load leaves it to its getter. Below the global cache, a what-if value is
+     allowed, as below any object's own scope. Changing it for every thread is not allowed: a global object is like a
+     constant of the process (pending decision 1).
+   - Checked on the phase 0 kernel, where a `global_cache` object lives on the default cache, 2026-12-22: given to the
+     constructor, refused without a setter, and taken by the setter with one; on a load, the getter's value; in a
+     `GRAPH_ON()` below, a what-if value.
    - Checked 2026-12-20: `Calendar`, `FinCalendar`, `Ccy`, `CcyCross`, `VaultUser` and `MktConventions` have no `READ_ONLY`
      trait, and no class declares one in `core_10x`, `xxcommon`, `xx_fin`, `infra_10x` or `ui_10x` outside their tests.
      xx-fin-domain is not checked.
