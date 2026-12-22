@@ -43,7 +43,7 @@ a root's own global cache                 made by create_root(), freed with it
 ## Phase 0: prep
 
 What doesn't need the global cache, done first so that phase 1 is only the global cache. Five parts are built (0a, 0b,
-0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d and 0h are decided and not built; 0f is
+0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built; 0h is deferred; 0f is
 proposed, and comes after 0h. The letters name the parts; the order of work is at the end.
 
 ### 0a. Existing issues, found while prototyping phase 1
@@ -172,26 +172,29 @@ above it, and for a `global_cache` object made in it.
     scope had only read was sent up as a copy, and what was computed from it above was computed again. No test
     catches that.
 
-### 0h. A lock on a cache not above the ones a thread holds is refused (decided, not built; before 0f)
+### 0h. Which uses of shared processors are supported (deferred: the refused lock)
 
-Decided by IAP, 2026-12-21. Taking a cache's mutex raises if the thread holds the mutex of a cache and asks for one of a
-cache that is not above it. Taking again one it holds is allowed. An error every time, in place of a deadlock some of
-the time, even when no other thread is in the way.
+Deferred by IAP and AMD, 2026-12-22. The lock that is refused, decided on 2026-12-21, is not built for now. First, the
+uses of shared processors are sorted into supported ones and unsupported ones; what to do about the unsupported ones
+comes after.
 
-- **Why before 0f.** It is needed today: with one mutex for a cache and all the caches above and below it, two threads
-  that each, in a getter of its own shared graph, enter the other's with `get_shared()` wait for each other for good
-  (checked 2026-12-21). And 0f gives more ways to the same deadlock (0f, "The order of the locks"), which this step
-  turns into errors from the start.
-- **What it takes.** The kernel keeps, per thread, the caches whose mutexes it holds, in the order taken:
-  `std::recursive_mutex` doesn't tell. Each lock is then one check against the last one held: the same cache, or one
-  above it. Today there is one mutex for a chain of caches, so "above" is decided by the chain the mutex belongs to:
-  asking for the mutex of another chain while holding one is refused.
-- **Where it is taken.** In `ProcLock`, `UpwardDepsOff` and the two load paths of 0a: every place that takes a cache's
-  mutex. A `ProcLock` on a cache with no mutex takes nothing, and checks nothing.
-- **What it refuses that works today:** a getter that enters another thread's shared processor, or a shared processor
-  of another chain, when no other thread is in its way. Within one shared processor nothing changes.
-- **Tests:** the two threads above get an error, not a deadlock; a getter that reads within its own shared processor
-  and the caches above it is not refused.
+- **The deadlock.** A thread that holds a cache's mutex, inside a getter or a setter, and asks for one that is not above
+  that cache, while another thread holds that one and asks for the first. It happens today: two threads that each, in a
+  getter of their own shared graph, enter the other's with `get_shared()` wait for each other for good (checked
+  2026-12-21). With 0f there are more ways to it (0f, "The order of the locks").
+- **The refused lock, as designed.** Taking a cache's mutex raises if the thread holds the mutex of a cache and asks for
+  one of a cache that is not above it; taking again one it holds is allowed. The kernel keeps, per thread, the caches
+  whose mutexes it holds; only shared ones pay. It raises before any wait, and every time, even when no other thread is
+  in the way. A release removes its own entry, as an `UpwardDepsOff` block can end out of order.
+- **To sort,** the cases met so far:
+  - One shared processor, entered by several threads with `get_shared()`: what `docs/threads` and the tests cover.
+  - Nested `get_shared()` blocks at top level, with no getter or setter between them: no mutex is held from one read to
+    the next.
+  - A read, in a shared processor, of the caches above it: a lookup, upward.
+  - A getter that enters another shared processor with `get_shared()`: of another thread, of another chain of caches,
+    or, with 0f, below its own cache. Deadlock-prone if another thread does the reverse.
+  - A setter of a global object, or a `load_data` or a deserializer during a load into the global cache, that enters a
+    shared processor (phase 1): the same, with the global cache's mutex held.
 
 ### 0f. A mutex on every cache, in place of the one at `m_root` (proposed, not built)
 
@@ -232,8 +235,8 @@ cache only to look into it or to load into it.
     graph, each entering the other's with `get_shared()` (checked 2026-12-21).
   - With 0f there are more ways: a getter in a cache that enters a shared processor below it, which today has the same
     mutex, e.g. a getter in a thread's default cache that enters a shared graph made from it.
-  - **Decided (IAP, 2026-12-21): such a lock is refused.** Built before 0f, as 0h. With 0f it is checked against
-    every cache's own mutex. It is the lock that fails of phase 1 ("The order of the mutexes"), in general form.
+  - **Deferred (IAP and AMD, 2026-12-22).** Refusing such a lock was decided on 2026-12-21, as 0h before 0f; it waits
+    for the supported and unsupported uses of shared processors to be sorted (0h).
 - **The mutexes above are taken for the lookup only** (decided, IAP, 2026-12-21).
   - Why: held for the whole operation, they would make the scopes below a shared one take turns again, as today. With
     the read-write mutex first proposed there was a second reason: a getter that held a read lock on a cache and then
