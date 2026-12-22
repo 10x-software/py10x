@@ -43,7 +43,8 @@ a root's own global cache                 made by create_root(), freed with it
 ## Phase 0: prep
 
 What doesn't need the global cache, done first so that phase 1 is only the global cache. Five parts are built (0a, 0b,
-0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built; 0f is proposed.
+0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d and 0h are decided and not built; 0f is
+proposed, and comes after 0h. The letters name the parts; the order of work is at the end.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -171,6 +172,27 @@ above it, and for a `global_cache` object made in it.
     scope had only read was sent up as a copy, and what was computed from it above was computed again. No test
     catches that.
 
+### 0h. A lock on a cache not above the ones a thread holds is refused (decided, not built; before 0f)
+
+Decided by IAP, 2026-12-21. Taking a cache's mutex raises if the thread holds the mutex of a cache and asks for one of a
+cache that is not above it. Taking again one it holds is allowed. An error every time, in place of a deadlock some of
+the time, even when no other thread is in the way.
+
+- **Why before 0f.** It is needed today: with one mutex for a cache and all the caches above and below it, two threads
+  that each, in a getter of its own shared graph, enter the other's with `get_shared()` wait for each other for good
+  (checked 2026-12-21). And 0f gives more ways to the same deadlock (0f, "The order of the locks"), which this step
+  turns into errors from the start.
+- **What it takes.** The kernel keeps, per thread, the caches whose mutexes it holds, in the order taken:
+  `std::recursive_mutex` doesn't tell. Each lock is then one check against the last one held: the same cache, or one
+  above it. Today there is one mutex for a chain of caches, so "above" is decided by the chain the mutex belongs to:
+  asking for the mutex of another chain while holding one is refused.
+- **Where it is taken.** In `ProcLock`, `UpwardDepsOff` and the two load paths of 0a: every place that takes a cache's
+  mutex. A `ProcLock` on a cache with no mutex takes nothing, and checks nothing.
+- **What it refuses that works today:** a getter that enters another thread's shared processor, or a shared processor
+  of another chain, when no other thread is in its way. Within one shared processor nothing changes.
+- **Tests:** the two threads above get an error, not a deadlock; a getter that reads within its own shared processor
+  and the caches above it is not refused.
+
 ### 0f. A mutex on every cache, in place of the one at `m_root` (proposed, not built)
 
 Proposed by IAP and AMD, 2026-12-21. Today a cache and all the caches above and below it have one mutex, kept at `m_root`,
@@ -210,10 +232,8 @@ cache only to look into it or to load into it.
     graph, each entering the other's with `get_shared()` (checked 2026-12-21).
   - With 0f there are more ways: a getter in a cache that enters a shared processor below it, which today has the same
     mutex, e.g. a getter in a thread's default cache that enters a shared graph made from it.
-  - **Decided (IAP, 2026-12-21): such a lock is refused.** Taking a mutex raises if the thread holds the mutex of a
-    cache and asks for one of a cache that is not above it; taking again one it holds is allowed. An error every time,
-    in place of a deadlock some of the time, even when no other thread is in the way. The kernel keeps, per thread, the
-    caches whose mutexes it holds. It is the lock that fails of phase 1 ("The order of the mutexes"), in general form.
+  - **Decided (IAP, 2026-12-21): such a lock is refused.** Built before 0f, as 0h. With 0f it is checked against
+    every cache's own mutex. It is the lock that fails of phase 1 ("The order of the mutexes"), in general form.
 - **The mutexes above are taken for the lookup only** (decided, IAP, 2026-12-21).
   - Why: held for the whole operation, they would make the scopes below a shared one take turns again, as today. With
     the read-write mutex first proposed there was a second reason: a getter that held a read lock on a cache and then
@@ -453,7 +473,7 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
 
 ## Order of work
 
-0. Phase 0, built: the fixes, the parameter's name, `EvalOnceProc`. Kernel and core together.
+0. Phase 0. Built: 0a, 0b, 0c, 0e and 0g. Then 0d, 0h, and 0f after 0h. Kernel and core together.
 1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, and its mutex.
 2. Core: `existing_instances_by_filter`, test isolation.
 3. fin-base, xxcommon and core: mark the classes. xx-fin-domain: remove the graph workarounds.

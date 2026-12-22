@@ -56,7 +56,7 @@ turns.
 - Decided 2026-12-21: a lock is refused when the thread holds the mutex of a cache and asks for one of a cache that is
   not above it, e.g. by entering another shared processor inside a getter. It raises every time, in place of a
   deadlock some of the time; it deadlocks today already, between two threads that each enter the other's shared graph.
-  The kernel keeps, per thread, the caches whose mutexes it holds.
+  The kernel keeps, per thread, the caches whose mutexes it holds. Built before 0f, on today's mutexes (the plan's 0h).
 
 **Open, to be discussed.** The plan's open issues 3 and 4, and its pending decision 1, have the detail.
 
