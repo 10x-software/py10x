@@ -877,6 +877,8 @@ class Traitable(BTraitable, Nucleus, metaclass = TraitableMetaclass):
         return super().serialize_object(int(save_references))
 
     def delete(self) -> RC:
+        """Removes the stored record only: the object stays in memory as an unsaved one (its values, revision 0),
+        so `existing_instance()` still finds it. Whether it is stored: `exists_in_store()`."""
         #-- TODO: inside a Scenario, should delete() follow the rule of save() (only a ScenarioResult)?
         return self.__class__.s_storage_helper.delete(self)
 
@@ -1162,6 +1164,7 @@ class StorableHelper(AbstractStorableHelper):
         return coll.save(serialized_data)
 
     def delete(self, traitable: Traitable) -> RC:
+        traitable.get_revision()    #-- loads a reference not loaded yet: its record is about to go
         rc = self.delete_in_store(traitable.id())
         if rc:
             traitable.set_revision(0)
