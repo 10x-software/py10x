@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import pytest
-from core_10x.exec_control import BTP, CACHE_ONLY, GRAPH_ON
+from core_10x.exec_control import BTP, CACHE_ONLY, GRAPH_OFF, GRAPH_ON, INTERACTIVE
 from core_10x.scenario import Scenario
 from core_10x.trait_definition import RT, T
 from core_10x.traitable import Traitable
 from core_10x.traitable_id import ID
+from core_10x.ts_store import TsStore
 from core_10x.xnone import XNone
 
 
@@ -158,6 +159,60 @@ def test_eval_once_getter_that_raises_runs_again():
         assert x.v == 10
 
     assert x.v == 10
+
+
+class _Kept(Traitable):
+    name: str   = RT(T.ID)
+    e: int      = RT(T.EVAL_ONCE)
+    calls       = 0
+
+    def e_get(self) -> int:
+        type(self).calls += 1
+        return 42
+
+
+@pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF, INTERACTIVE, Scenario], ids = ['GRAPH_ON', 'GRAPH_OFF', 'INTERACTIVE', 'Scenario'])
+def test_is_valid_of_an_eval_once_trait_in_a_scope_with_its_own_cache(scope):
+    """The value is kept where its object lives: in any scope, is_valid() tells whether a read would compute it."""
+    obj     = _Kept(name = scope.__name__)
+    calls   = _Kept.calls
+    with scope():
+        assert not obj.is_valid('e')
+        assert obj.e == 42
+        assert obj.is_valid('e') and not obj.is_set('e')
+
+    assert obj.is_valid('e')
+    with scope():
+        assert obj.is_valid('e')
+        assert obj.e == 42
+
+    assert _Kept.calls == calls + 1
+
+
+class _Stored(Traitable):
+    name: str   = T(T.ID)
+    v: int      = T()
+    e: int      = T(T.EVAL_ONCE)
+
+    def e_get(self) -> int:
+        return 42
+
+
+@pytest.mark.parametrize(
+    'fill',
+    [lambda obj: obj.reload(), lambda obj: _Stored.load(obj.id()), lambda obj: _Stored.load_many()],
+    ids = ['reload', 'load', 'load_many'],
+)
+def test_a_fill_in_a_scope_with_its_own_cache_skips_a_valid_eval_once_trait(fill):
+    """A stored EVAL_ONCE trait that has its value is not set again: the set would be refused."""
+    with TsStore.instance_from_uri('duckdb://'):
+        obj = _Stored(name = 'kept', v = 1, _replace = True)
+        obj.save().throw()
+        assert obj.e == 42
+        with GRAPH_ON():
+            fill(obj)
+            assert obj.v == 1
+            assert obj.e == 42
 
 
 def test_deserialize_skips_runtime_keeps_eval_once():

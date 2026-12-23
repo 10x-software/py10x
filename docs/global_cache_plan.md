@@ -78,7 +78,7 @@ All four were in the kernel before phase 0. They show when an object's origin ca
 - **`id_trait_values()` and `morph()` in a scope with its own cache,** on an object made above it, raised "ID trait not
   yet computed": `BTraitable::id_trait_values` read each ID trait in the current cache only, where the object has no
   nodes until they are read there on the graph. It had done so since it was written (`277fa874`, 2026-10-07). Found while
-  prototyping phase 1, 2026-12-19. Now it reads each one as a read does, through `BTraitableProcessor::find_node`
+  prototyping phase 1, 2026-12-19. Now it reads each one as a read does, through `BTraitProcessor::find_node`
   (0e), under the processor's mutex. The one caller in this tree is the quote override in `xx_fin/xxfin/mkt_quotable.py`.
 
 **Not changed.** In a scope below an object's own, `evict_from_cache()` is refused and a `READ_ONLY` trait can be given a
@@ -90,18 +90,20 @@ as in the object's own scope.
 **Found, and fixed with 0e:** an ID trait could be changed in a scope below its object's, as a what-if, and the object then
 disagreed with its ID. The check asks `is_set()`, so it had that bug's cause.
 
-**Found, not fixed:** in a scope with its own cache, `reload()`, `load()` and `as_of()` of an object made above raise
-`TypeError: Trying to modify EVAL_ONCE trait` if its class stores an `EVAL_ONCE` trait that is already valid. Found in
-review, 2026-12-22; `reload()` does so before phase 0 too, by the code.
+**Found in review, and fixed** (2026-12-22): in a scope with its own cache, `reload()`, `load()`, `load_many()` and
+`as_of()` of an object made above raised `TypeError: Trying to modify EVAL_ONCE trait` if its class stores an `EVAL_ONCE`
+trait that already had its value. `reload()` did so before phase 0 too, by the code.
 
 - An `EVAL_ONCE` value is kept in the object's origin cache, as a node that is valid and not set. A fill
   (`BTraitable::deserialize_traits`) skips such a trait if `is_valid()` says it has its value, and sets it otherwise: a set
   is accepted only until the trait is valid.
-- `is_valid()` asks the current cache, then the caches above for a node that is set or invalid (0e). The `EVAL_ONCE` node
-  is neither, and it is not in the current cache: below the object's scope the answer is `False`, though a read returns
-  the value without computing it. So the fill sets the trait, and the set is refused.
-- The fix: for an `EVAL_ONCE` trait, `is_valid()` asks the origin cache, where its read looks. `as_of()` then shows the
-  object's own `EVAL_ONCE` value, not the past revision's, as it does in the object's own scope.
+- `is_valid()` asked the current cache, then the caches above for a node that is set or invalid (0e). The `EVAL_ONCE` node
+  is neither, and it is not in the current cache: below the object's scope the answer was `False`, though a read returns
+  the value without computing it. So the fill set the trait, and the set was refused.
+- Now the lookup is the trait processor's: `BTraitProcessor::find_node` is the one of 0e, and `EvalOnceProc::find_node`
+  gives the origin cache's node, as its get, set and invalidate do. On the trait processor, not a test of the flag in
+  the lookup (IAP, 2026-12-23). `as_of()` shows the object's own `EVAL_ONCE` value, not the past revision's, as it does
+  in the object's own scope.
 - In this tree, `VaultResourceAccessor.last_updated` is the one stored `EVAL_ONCE` trait outside `core_10x/attic`.
 
 ### 0b. `global_cache` replaces `default_cache` as the class parameter: the name only
@@ -166,8 +168,9 @@ above it, and for a `global_cache` object made in it.
   - `BasicNode::is_set()` ignores the imported flag. A value set in a cache above is imported into this one when it is
     read here, and is now set here too. A value computed above is not imported, and is not set here.
     `BasicNode::is_imported()` is new.
-  - `BTraitableProcessor::is_set()` and `is_valid()` look up as a get does: this cache's own node, otherwise the one it
-    would import from the caches above (`find_set_or_invalid_node_in_parents`). Nothing is created or imported. A value
+  - `BTraitableProcessor::is_set()` and `is_valid()` look up as a get does, through the trait's processor
+    (`BTraitProcessor::find_node`): this cache's own node, otherwise the one it would import from the caches above
+    (`find_set_or_invalid_node_in_parents`); for an `EVAL_ONCE` trait, the origin cache's. Nothing is created or imported. A value
     computed above, and not set, is not valid in a scope below: a get there computes it again.
   - `XCache::export_nodes()` skips an imported node: it is a value set above that was only read in the scope. Set
     there, it is no longer imported, and is exported.
@@ -179,12 +182,11 @@ above it, and for a `global_cache` object made in it.
     for an object that isn't usable in the current scope they raise "not usable", as a read does, where they returned
     false.
 - The narrower way, not taken: change the processor's `is_set` only, not `BasicNode::is_set()`.
-- **Follow-up, not built: one definition of the node a read uses.** `BTraitableProcessor::find_node` is used by
-  `is_set()`, `is_valid()` and `id_trait_values()`. The get makes the same lookup its own way. Off the graph, after `find_or_create_object_cache()`
-  (which checks and loads the object), it could take that `find_node`: the two differ only when the current cache has a
-  computed node that isn't set, and off the graph that is an `EVAL_ONCE` value, which `EvalOnceProc` reads anyway. On the
-  graph the get creates the node and imports into it, but its first two steps are the same lookup, so a helper shared by
-  both would keep it in one place. Not tried.
+- **Follow-up, not built: one definition of the node a read uses.** `BTraitProcessor::find_node` is used by `is_set()`,
+  `is_valid()` and `id_trait_values()`. The get makes the same lookup its own way. Off the graph, after
+  `find_or_create_object_cache()` (which checks and loads the object), it could take that `find_node`. On the graph the
+  get creates the node and imports into it, but its first two steps are the same lookup, so a helper shared by both would
+  keep it in one place. Not tried.
 - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
   `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
   (0a). The change of `is_set()` closes that, with no change to the two callers:

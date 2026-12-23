@@ -8,6 +8,7 @@
 
 class BasicNode;
 class BTrait;
+class BTraitable;
 class BTraitableProcessor;
 
 using PyBoundMethod = std::function<py::object()>;
@@ -30,6 +31,12 @@ public:
 
     py::object get_style_sheet_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait);
     py::object get_style_sheet_on_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait);
+
+    //---- Finding the node a get would take its value from, as proc's scope sees it. Nothing is created or imported.
+    //---- No lock: the caller's
+
+    virtual BasicNode* find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const;
+    virtual BasicNode* find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const;
 
     //---- Invalidating trait value
 
@@ -67,6 +74,9 @@ public:
     py::object get_value_on_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait, const py::args& args) final {
         return get_value_off_graph(proc, obj, trait, args);
     }
+
+    BasicNode* find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const final;
+    BasicNode* find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const final;
 
     void invalidate_value_off_graph(const BTraitableProcessor *proc, BTraitable *obj, const BTrait *trait) const final;
 

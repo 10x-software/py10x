@@ -409,7 +409,7 @@ py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py:
     if (lazy_load_flags() & XCache::LOAD_REQUIRED)
         for (const auto trait_handle : my_class()->trait_dir() | std::views::values) {
             const auto trait = trait_handle.cast<BTrait*>();
-            if (trait->flags_on(BTraitFlags::ID) && !trait->flags_on(BTraitFlags::FAUX) && !proc->find_node(this, trait)) {
+            if (trait->flags_on(BTraitFlags::ID) && !trait->flags_on(BTraitFlags::FAUX) && !trait->proc()->find_node(proc, this, trait)) {
                 lazy_load_if_needed();
                 break;
             }
@@ -424,7 +424,7 @@ py::dict BTraitable::id_trait_values(const bool ignore_unknown_traits, const py:
             if (override_id_traits.contains(trait_name))
                 value = override_id_traits[trait_name];
             else {
-                const auto node = proc->find_node(this, trait);   //-- an object that has its ID has its ID traits: built with them, or loaded above
+                const auto node = trait->proc()->find_node(proc, this, trait);   //-- an object that has its ID has its ID traits: built with them, or loaded above
                 if (trait->flags_on(BTraitFlags::FAUX) && !(node && node->is_valid()))
                     continue;   //-- an ID_LIKE trait is not in the ID and may have no value, e.g. a RUNTIME one in a loaded object
 

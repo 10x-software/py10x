@@ -280,38 +280,27 @@ void BTraitableProcessor::end_using() const {
         ThreadContext::cache_pop();
 }
 
-//-- this cache's own node, otherwise the one a get would import from the caches above
-BasicNode* BTraitableProcessor::find_node(const BTraitable* obj, const BTrait* trait) const {
-    const auto node = cache()->find_node(obj->tid(), trait);
-    return node ? node : cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait);
-}
-
-BasicNode* BTraitableProcessor::find_node(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
-    const auto node = cache()->find_node(obj->tid(), trait, args);
-    return node ? node : cache()->find_set_or_invalid_node_in_parents(obj->tid(), trait, args);
-}
-
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = find_node(obj, trait);
+    const auto node = trait->proc()->find_node(this, obj, trait);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = find_node(obj, trait, args);
+    const auto node = trait->proc()->find_node(this, obj, trait, args);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = find_node(obj, trait);
+    const auto node = trait->proc()->find_node(this, obj, trait);
     return node != nullptr && node->is_set();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = find_node(obj, trait, args);
+    const auto node = trait->proc()->find_node(this, obj, trait, args);
     return node != nullptr && node->is_set();
 }
 
