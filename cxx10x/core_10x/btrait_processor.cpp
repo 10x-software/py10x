@@ -19,7 +19,7 @@ py::object BTraitProcessor::get_value_off_graph(BTraitableProcessor* proc, BTrai
             return node->value();
 
     auto value = trait->wrapper_f_get(obj);
-    if (trait->flags_on(BTraitFlags::OFFGRAPH_SET))
+    if (trait->flags_on(BTraitFlags::STICKY))
         raw_set_value_off_graph(proc, obj, trait, value);
 
     return value;
@@ -34,13 +34,13 @@ py::object BTraitProcessor::get_value_off_graph(BTraitableProcessor* proc, BTrai
             return node->value();
 
     auto value = trait->wrapper_f_get(obj, args);
-    if (trait->flags_on(BTraitFlags::OFFGRAPH_SET))
+    if (trait->flags_on(BTraitFlags::STICKY))
         raw_set_value_off_graph(proc, obj, trait, value, args);
 
     return value;
 }
 
-py::object BTraitProcessor::get_node_value_on_graph(BTraitableProcessor* proc, BasicNode *node, const PyBoundMethod& f) {
+py::object BTraitProcessor::get_node_value_on_graph(BTraitableProcessor* proc, BasicNode *node, const PyBoundMethod& f, const bool keep_as_set) {
     auto xstack = proc->exec_stack();
     auto parent = xstack->parent();
     py::object value;
@@ -51,7 +51,10 @@ py::object BTraitProcessor::get_node_value_on_graph(BTraitableProcessor* proc, B
             GetterGuard getter_guard(node);     //-- protect node from set/invalidate during its getter; unlink its stale children after it, even on a throw
             value = f();
         }
-        node->assign(value);
+        if (keep_as_set)
+            node->assign_as_set(value);
+        else
+            node->assign(value);
     } else
         value = node->value();
 
@@ -65,14 +68,20 @@ py::object BTraitProcessor::get_node_value_on_graph(BTraitableProcessor* proc, B
 
 py::object BTraitProcessor::get_value_on_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait) {
     const auto node = proc->cache()->find_or_create_node(obj, trait, true);
-    auto bound_getter = [trait, obj]() { return trait->wrapper_f_get(obj); };
-    return BTraitProcessor::get_node_value_on_graph(proc, node, bound_getter);
+    const auto sticky = trait->flags_on(BTraitFlags::STICKY);
+    auto bound_getter = [trait, obj, sticky]() {
+        auto value = trait->wrapper_f_get(obj);
+        if (sticky)
+            hold_embedded(obj, trait, value);       //-- as a set does
+        return value;
+    };
+    return BTraitProcessor::get_node_value_on_graph(proc, node, bound_getter, sticky);
 }
 
 py::object BTraitProcessor::get_value_on_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait, const py::args& args) {
     const auto node = proc->cache()->find_or_create_node(obj, trait, args, true);
     auto bound_getter = [trait, obj, args]() { return trait->wrapper_f_get(obj, args); };
-    return BTraitProcessor::get_node_value_on_graph(proc, node, bound_getter);
+    return BTraitProcessor::get_node_value_on_graph(proc, node, bound_getter, trait->flags_on(BTraitFlags::STICKY));
 }
 
 py::object BTraitProcessor::get_choices_off_graph(BTraitableProcessor *proc, BTraitable *obj, BTrait *trait) {

@@ -1828,6 +1828,12 @@ class NamedResource(Bundle):
             except ValueError:
                 return None
 
+    def uri_set(self, trait, value: str) -> RC:
+        if value != self.uri:
+            self.invalidate_value('ra')     #-- ra is STICKY: it follows uri only this way
+
+        return self.raw_set_trait_value(trait, value)
+
     def resource_instance(self, _create_if_needed = False):
         ra = self.ra
         if ra is None:

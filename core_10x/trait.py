@@ -373,7 +373,7 @@ class Trait(BTrait, metaclass = TraitMetaclass):
 
     #-- Introspection method
 
-    s_flag_bits = {name: getattr(T, name).value() for name in dir(T) if name.isupper() and name != 'OFFGRAPH_SET'}   #-- OFFGRAPH_SET = STICKY
+    s_flag_bits = {name: getattr(T, name).value() for name in dir(T) if name.isupper()}
 
     def describe(self, **kwargs) -> dict:
         #-- a plain, JSON-compatible dict
