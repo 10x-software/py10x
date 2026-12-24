@@ -43,8 +43,8 @@ a root's own global cache                 made by create_root(), freed with it
 ## Phase 0: prep
 
 What doesn't need the global cache, done first so that phase 1 is only the global cache. Five parts are built (0a, 0b,
-0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built, 0f is proposed,
-and 0h is deferred. The letters name the parts; the order of work is at the end.
+0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built, 0i follows from
+0e and is not built, 0f is proposed, and 0h is deferred. The letters name the parts; the order of work is at the end.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -182,11 +182,7 @@ above it, and for a `global_cache` object made in it.
     for an object that isn't usable in the current scope they raise "not usable", as a read does, where they returned
     false.
 - The narrower way, not taken: change the processor's `is_set` only, not `BasicNode::is_set()`.
-- **Follow-up, not built: one definition of the node a read uses.** `BTraitProcessor::find_node` is used by `is_set()`,
-  `is_valid()` and `id_trait_values()`. The get makes the same lookup its own way. Off the graph, after
-  `find_or_create_object_cache()` (which checks and loads the object), it could take that `find_node`. On the graph the
-  get creates the node and imports into it, but its first two steps are the same lookup, so a helper shared by both would
-  keep it in one place. Not tried.
+- The get makes the same lookup its own way: one definition for both is 0i.
 - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
   `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
   (0a). The change of `is_set()` closes that, with no change to the two callers:
@@ -314,6 +310,24 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
   and no `is_set()`.
   `TraitableHeir` takes `is_trait_set()`; the tests take names.
 - `CHANGELOG.md`, under "Changed", breaking.
+
+### 0i. One definition of the node a read uses (not built)
+
+A follow-up to 0e (IAP, 2026-12-24). `BTraitProcessor::find_node` gives the node a get would take its value from:
+`is_set()`, `is_valid()` and `id_trait_values()` use it. The get itself makes the same lookup its own way, so the two can
+drift apart, as they did for `EVAL_ONCE` (0a, "Found in review, and fixed").
+
+- **Off the graph.** `BTraitProcessor::get_value_off_graph` calls `find_or_create_object_cache()`, which checks and loads
+  the object, then `find_set_or_invalid_node_in_parents(tid, trait, false)`: the first node that is set or invalid, from
+  the current cache up. `find_node` takes the current cache's own node whatever its state, and looks above only if there
+  is none. They differ when the current cache has a node that is valid and not set. To list where that can happen off
+  the graph, and to decide which of the two is right there, before the get takes `find_node`.
+- **On the graph.** `get_value_on_graph` calls `XCache::find_or_create_node`, which creates the node and imports into it.
+  Its first two steps are the same lookup: a helper shared by both would keep it in one place.
+- **A get is the hot spot.** No test of a trait's flag in it: what differs by trait is the trait processor's, as
+  `EvalOnceProc` does it. A trait read is timed before and after.
+- **No change of behavior is meant.** Where the two lookups differ today, the difference is reported, not settled in
+  passing.
 
 ### Tests for phase 0
 
@@ -525,7 +539,7 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
 
 ## Order of work
 
-0. Phase 0. Built: 0a, 0b, 0c, 0e and 0g. Then 0d and 0f. 0h, the supported uses of shared processors, is deferred.
+0. Phase 0. Built: 0a, 0b, 0c, 0e and 0g. Then 0d, 0i and 0f. 0h, the supported uses of shared processors, is deferred.
    Kernel and core together.
 1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, and its mutex.
 2. Core: `existing_instances_by_filter`, test isolation.

@@ -31,6 +31,10 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
 origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
 
+**Planned in phase 0, not built (IAP, 2026-12-24).** One definition of the node a read uses: the get takes the trait
+processor's `find_node`, which `is_set()`, `is_valid()` and `id_trait_values()` use already. No test of a trait's flag in
+a get, and no change of behavior (the plan's 0i).
+
 **Decided for phase 0 by IAP and AMD, 2026-12-21, and built.** `is_set()` below an object's scope was a bug: it looked
 in the current cache only, and an imported node didn't count as set, so in a scope with its own cache it was false for
 an object made above it. It now looks up as a get does, through the trait's processor (an `EVAL_ONCE` trait in its
