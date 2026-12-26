@@ -42,9 +42,9 @@ a root's own global cache                 made by create_root(), freed with it
 
 ## Phase 0: prep
 
-What doesn't need the global cache, done first so that phase 1 is only the global cache. Five parts are built (0a, 0b,
-0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built, 0i follows from
-0e and is not built, 0f is proposed, and 0h is deferred. The letters name the parts; the order of work is at the end.
+What doesn't need the global cache, done first so that phase 1 is only the global cache. Six parts are built (0a, 0b,
+0c, 0d, 0e, 0g). Each stands on its own, and none changes where an object lives. 0i follows from 0e and is not built, 0f
+is proposed, and 0h is deferred. The letters name the parts; the order of work is at the end.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -134,29 +134,49 @@ A general fix to `EVAL_ONCE`, not related to the global cache: it changes every 
   `user` and `resource`; their suites pass. `xx_fin`, `xxcommon`, `infra_10x` and `ui_10x` have none. xx-fin-domain is not
   checked yet.
 
-### 0d. One function fills an object from what the store returned (not built)
+### 0d. One function fills an object from what the store returned (built)
 
-Three places do it today, each in its own way: `BTraitable::lazy_load_if_needed` (through `_reload`), `_reload` for
-`reload()`, and `deserialize_object` for `load()` and `load_many()`. 0a fixed two of them one by one. One function would
-do the fill for all three.
+Three places did it, each in its own way: `BTraitable::lazy_load_if_needed` (through `_reload`), `_reload` for
+`reload()`, and `deserialize_object` for `load()`, `load_many()` and a history record (`as_of()`, `restore()`). 0a fixed
+two of them one by one. Now `BTraitable::fill` does the fill for all three.
 
 - **The function is given the cache to fill, and holds that cache's `XCache::mutex()`** while it sets the revision and then
-  the traits, under a processor on that cache. A caller passes the origin cache for an object still to load, and the
-  current cache for a refresh.
+  the traits, under a processor on that cache: the current one, if it is on that cache already. A caller passes the
+  origin cache for an object still to load, and the current cache for a refresh.
+  - `deserialize_object` passes the origin cache for an object still to load, if the data is the stored state. For an
+    object already loaded, and for a history record, it passes the current cache.
+  - `_reload` passes the current processor's cache. For `reload()` that is the scope it is called in. A lazy load calls
+    `_reload` under its own processor on the origin cache, so there it is the origin cache.
 - **Two writes go to the current cache, not to the origin cache:** `load()` / `load_many()` of an object already loaded
-  above, and the extra write `reload()` makes into the current scope. So "in its origin cache, with its mutex held" is
-  right only for an object still to load. As built, `deserialize_object` holds the origin cache's mutex for both. Before
-  phase 1 that is the current cache's too: `mutex()` is kept at `m_root`, the top of a cache's parent chain, and the two
-  caches have the same. It is another one once the origin cache can be the global cache.
-- **`reload()`'s write into the current scope gets the current cache's mutex by going through the function.** As built
-  (0a), `_reload` holds the origin cache's for a whole `reload()`: before phase 1 it is the same mutex.
-- **The lazy path takes the mutex before it reads `LOAD_REQUIRED`, and holds it through `load_data` and the fill** (built,
-  0a). With only the fill under it, another thread sees the flag cleared and reads an empty object.
+  above, and the extra write `reload()` makes into the current scope. Both get the current cache's mutex by going
+  through the function.
+- **The callers still take the origin cache's mutex first, and hold it for their whole length** (0a).
+  `lazy_load_if_needed` and `_reload` take it before they read `LOAD_REQUIRED`, and the lazy path holds it through
+  `load_data` and the fill: with only the fill under it, another thread sees the flag cleared and reads an empty object.
+  `deserialize_object` takes it before it clears the flag. Before phase 1 it is the mutex the function takes too:
+  `mutex()` is kept at `m_root`, the top of a cache's parent chain. Once the origin cache can be the global cache they
+  differ, and a refresh takes the origin cache's and then the current cache's: the reverse of the order phase 1 needs
+  (item 2, "The order of the mutexes").
 - **What stays in the callers.** In `lazy_load_if_needed`: the refusal of a lazy reference to a non-storable object, the
   "not found in store" error, and keeping the debug flag. In `_reload`: the revision-only load, and the write into the
-  current scope.
-- **Order.** The function sets the revision before the traits. `_reload` does so today. `deserialize_object` sets the
-  traits first, so only it changes.
+  current scope. In `deserialize_object`: the choice of the cache, and clearing the load flags.
+- **Order.** The function sets the revision before the traits. `_reload` did so. `deserialize_object` set the traits
+  first, so `load()`, `load_many()`, `as_of()` and `restore()` change: what runs while the traits are set, a
+  `deserialize_traits` override, a setter or a deserializer, sees the new revision. It saw the one before, 0 for an
+  object still to load.
+- **Open: a fill that raises midway,** e.g. in a trait's deserializer (open issue 5). The object then counts as loaded,
+  with the stored revision and the traits set before the error, and `save()` writes it over the stored object. It is
+  so after a lazy load and a `reload()`, as before, and now after `load()`, `load_many()`, `as_of()` and `restore()`
+  too, by the order above.
+- **Found while building it, not changed** (2026-12-26):
+  - `deserialize_object` reads `LOAD_REQUIRED` before it takes the origin cache's mutex; `lazy_load_if_needed` and
+    `_reload` take the mutex first. If another thread loads the object while `deserialize_object` waits for the mutex,
+    it fills the origin cache a second time, with its own data, where it would refresh the current scope only. By the
+    code; not shown by a test.
+  - `_reload` skips the write into the current scope if the origin cache is the one at the top of the thread's cache
+    stack (`ThreadContext::current_cache()`), not if it is the current processor's cache. The two differ under a
+    processor on a cache that is neither its own nor its parent's, e.g. `DEFAULT_CACHE()` in a scope with its own
+    cache: a `reload()` there, of an object still to load in the default cache, fills that cache twice (checked).
 
 ### 0e. `is_set()` looks for a node as `get_value` does (built)
 
@@ -349,6 +369,9 @@ drift apart, as they did for `EVAL_ONCE` (0a, "Found in review, and fixed").
   issue 4.
 - `core_10x/unit_tests/test_eval_once.py`: a getter first read in a `GRAPH_ON()` and in a `Scenario`, on an object made
   outside and on one made inside; a getter that raises runs again.
+- `core_10x/unit_tests/test_fill.py`: the revision is set before the traits by a lazy load, `reload()`, `load()`,
+  `load_many()` and `as_of()`, for an object still to load and in a refresh (0d). After a fill that raises midway,
+  `save()` should not write the object over the stored one: an expected failure, until open issue 5.
 - Not written: `EVAL_ONCE` on a global class across threads and roots. It needs phase 1.
 
 ## Phase 1: the global cache
@@ -539,7 +562,7 @@ drift apart, as they did for `EVAL_ONCE` (0a, "Found in review, and fixed").
 
 ## Order of work
 
-0. Phase 0. Built: 0a, 0b, 0c, 0e and 0g. Then 0d, 0i and 0f. 0h, the supported uses of shared processors, is deferred.
+0. Phase 0. Built: 0a, 0b, 0c, 0d, 0e and 0g. Then 0i and 0f. 0h, the supported uses of shared processors, is deferred.
    Kernel and core together.
 1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, and its mutex.
 2. Core: `existing_instances_by_filter`, test isolation.
@@ -649,3 +672,12 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      that scope knows of the object: a what-if value, and what was computed from it. The object stays above.
    - Such a handle is not usable after its scope, though the object is; a handle made before the read is.
    - Not for a `global_cache` class: its handles start from the default cache, so they are always its own.
+5. **A fill that raises midway leaves an object that `save()` writes over the stored one.** The load flags are cleared
+   and the revision is set before the traits (0d). If a trait's deserializer or setter then raises, the object counts
+   as loaded, with the stored revision and only the traits set before the error. Found while building 0d, 2026-12-26:
+   - Before 0d, by a lazy load and by `reload()`. `load()` set the revision last: its object kept revision 0, and
+     `save()` was refused as a duplicate key (checked on the kernel before 0d, on DuckDB).
+   - Since 0d, by all of them: 0d decided the revision first, as `_reload` had it.
+   - With the traits first and the revision last, a lazy load and `load()` of an object still to load would leave
+     revision 0, by the code. A refresh would leave the revision the object had.
+   - An expected failure in `core_10x/unit_tests/test_fill.py`, for each of the five calls.

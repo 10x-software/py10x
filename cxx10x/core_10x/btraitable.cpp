@@ -567,19 +567,25 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     const auto origin_cache = obj->origin_cache();
     //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
     const ProcLock lock(origin_cache->mutex());
-    std::optional<OriginCacheScope> scope;
+    auto cache = ThreadContext::current_traitable_proc()->cache();      //-- an object already loaded is refreshed in the current scope only
     if (to_load) {
         if (stored)
-            scope.emplace(origin_cache);
-        else if (origin_cache != ThreadContext::current_traitable_proc()->cache())
+            cache = origin_cache;
+        else if (origin_cache != cache)
             obj->lazy_load_if_needed();     //-- not the stored state: the cache above gets that from the store, this one gets the data
     }
 
     obj->clear_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST);
-    obj->deserialize_traits(serialized_data);
-    obj->set_revision(rev);
+    obj->fill(cache, rev, serialized_data);
 
     return py_obj;
+}
+
+void BTraitable::fill(XCache* cache, const py::object& rev, const py::dict& serialized_data) {
+    const ProcLock lock(cache->mutex());
+    const OriginCacheScope scope(cache);
+    set_revision(rev);
+    deserialize_traits(serialized_data);
 }
 
 py::dict BTraitable::serialize_traits() {
@@ -658,9 +664,8 @@ py::object BTraitable::_reload(const bool rev_only) {
         if (needs_lazy_load && origin_cache_is(ThreadContext::current_cache()))
             return serialized_data; // -- already loaded in current cache
 
-        const auto revision = cls->get_field(serialized_data, BNucleus::REVISION_TAG());
-        set_revision(revision);
-        deserialize_traits(serialized_data);
+        //-- a lazy load calls this under a processor on the origin cache; reload() fills the scope it is called in
+        fill(ThreadContext::current_traitable_proc()->cache(), cls->get_field(serialized_data, BNucleus::REVISION_TAG()), serialized_data);
         return serialized_data;
     }
     return py::none();

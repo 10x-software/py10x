@@ -428,6 +428,9 @@ public:
     //-- stored: the data is what the store holds for the object now; false for any other, e.g. a history record's
     static py::object   deserialize_object(const BTraitableClass* cls, const py::object& coll_name, const py::dict& serialized_data, bool reload = true, bool stored = true);
     virtual void        deserialize_traits(const py::dict& trait_values);
+    //-- Fills the object from what the store returned, the revision before the traits: in the given cache, with its mutex held,
+    //-- under a processor on it. A caller gives the origin cache for an object still to load, the current cache for a refresh.
+    void                fill(XCache* cache, const py::object& rev, const py::dict& serialized_data);
     static py::object   deserialize_nx(const BTraitableClass* cls, const py::dict& serialized_data);
     py::object          _reload(const bool rev_only = false);
     bool                reload() {return !_reload().is_none();}
