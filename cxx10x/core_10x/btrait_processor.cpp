@@ -97,17 +97,17 @@ py::object BTraitProcessor::get_style_sheet_on_graph(BTraitableProcessor* proc, 
 
 //---- Finding the node a get would take its value from
 
-//-- the cache's own node, otherwise the one a get would import from the caches above
+//-- XCache::find_node_to_read: the lookup the on-graph get makes too, in XCache::find_or_create_node
 BasicNode* BTraitProcessor::find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const {
     const auto cache = proc->cache();
-    const auto node = cache->find_node(obj->tid(), trait);
-    return node ? node : cache->find_set_or_invalid_node_in_parents(obj->tid(), trait);
+    const auto& tid = obj->tid();
+    return cache->find_node_to_read(cache->find_node(tid, trait), tid, trait).node;
 }
 
 BasicNode* BTraitProcessor::find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     const auto cache = proc->cache();
-    const auto node = cache->find_node(obj->tid(), trait, args);
-    return node ? node : cache->find_set_or_invalid_node_in_parents(obj->tid(), trait, args);
+    const auto& tid = obj->tid();
+    return cache->find_node_to_read(cache->find_node(tid, trait, args), tid, trait, args).node;
 }
 
 //---- Invalidating trait value

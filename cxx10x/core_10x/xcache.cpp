@@ -67,48 +67,43 @@ ObjectCache * XCache::find_or_create_object_cache(BTraitable *obj) {
     return _find_or_create_object_cache(obj->tid());
 }
 
+//-- The node of this cache, made if it has none. For a read (import_from_parents) a new node takes the value a read finds above
 BasicNode* XCache::find_or_create_node(BTraitable *obj, const BTrait* trait, int node_type, const bool import_from_parents) {
     const auto oc = find_or_create_object_cache(obj);
-    auto node = oc->find_node(trait);
-    if (!node) {
-        node = trait->create_node(node_type);
-        oc->insert_node(trait, node);
+    if (!import_from_parents)
+        return oc->find_or_create_node(trait, node_type);
 
-        if (!import_from_parents)
-            return node;
+    const auto found = find_node_to_read(oc->find_node(trait), obj->tid(), trait);
+    if (found.own)
+        return found.node;
 
-        const auto parent_node = find_set_or_invalid_node_in_parents(obj->tid(), trait);
-        if (!parent_node || !parent_node->is_valid())
-            return node;
-
+    const auto node = trait->create_node(node_type);
+    oc->insert_node(trait, node);
+    if (found.node && found.node->is_valid())
         //-- TODO: a cow-wrapper in place of the copy: the copy is only needed once the value is changed in place
-        node->set_imported(trait->deep_copy(parent_node->value()));     //-- this cache's own object, not the parent's
-    }
+        node->set_imported(trait->deep_copy(found.node->value()));     //-- this cache's own object, not the parent's
     return node;
 }
 
 BasicNode* XCache::find_or_create_node(BTraitable *obj, const BTrait* trait, int node_type, const py::args& args, const bool import_from_parents) {
     const auto oc = find_or_create_object_cache(obj);
-    auto node = oc->find_node(trait, args);
-    if (!node) {
-        node = trait->create_node(node_type);
-        try {
-            oc->insert_node(trait, node, args);
-        } catch (...) {     //-- hashing args may raise
-            delete node;
-            throw;
-        }
+    if (!import_from_parents)
+        return oc->find_or_create_node(trait, node_type, args);
 
-        if (!import_from_parents)
-            return node;
+    const auto found = find_node_to_read(oc->find_node(trait, args), obj->tid(), trait, args);
+    if (found.own)
+        return found.node;
 
-        const auto parent_node = find_set_or_invalid_node_in_parents(obj->tid(), trait, args);
-        if (!parent_node || !parent_node->is_valid())
-            return node;
-
-        //-- TODO: a cow-wrapper in place of the copy: the copy is only needed once the value is changed in place
-        node->set_imported(trait->deep_copy(parent_node->value()));     //-- this cache's own object, not the parent's
+    const auto node = trait->create_node(node_type);
+    try {
+        oc->insert_node(trait, node, args);
+    } catch (...) {     //-- hashing args may raise
+        delete node;
+        throw;
     }
+    if (found.node && found.node->is_valid())
+        //-- TODO: a cow-wrapper in place of the copy: the copy is only needed once the value is changed in place
+        node->set_imported(trait->deep_copy(found.node->value()));     //-- this cache's own object, not the parent's
     return node;
 }
 

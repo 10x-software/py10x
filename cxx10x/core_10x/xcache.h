@@ -358,6 +358,27 @@ public:
         }
         return nullptr;
     }
+    //-- What a read of a trait finds, in this cache or above it
+    struct NodeToRead {
+        BasicNode*  node;   //-- null: no node here, and none above that is set or invalid
+        bool        own;    //-- this cache's own node, not one of a cache above
+    };
+
+    //-- The node a read takes its value from, as this cache sees it: its own node, whatever its state, otherwise the first
+    //-- node above that is set or invalid. Nothing is created or imported. The one definition: BTraitProcessor::find_node and
+    //-- find_or_create_node both take it (docs/global_cache_plan.md, 0i).
+    //-- own: this cache's node, null if it has none. The caller looks it up: each has its own, cheapest way to it
+    [[nodiscard]] NodeToRead find_node_to_read(BasicNode* own, const TID& tid, const BTrait* trait) const {
+        if (own)
+            return { own, true };
+        return { find_set_or_invalid_node_in_parents(tid, trait), false };
+    }
+    [[nodiscard]] NodeToRead find_node_to_read(BasicNode* own, const TID& tid, const BTrait* trait, const py::args& args) const {
+        if (own)
+            return { own, true };
+        return { find_set_or_invalid_node_in_parents(tid, trait, args), false };
+    }
+
     ObjectCache* find_or_create_object_cache(BTraitable *obj);
 
     //-- Lookup in this cache ONLY! (ignore the parent)
