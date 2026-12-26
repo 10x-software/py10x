@@ -31,9 +31,15 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
 origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
 
-**Planned in phase 0, not built (IAP, 2026-12-24).** One definition of the node a read uses: the get takes the trait
-processor's `find_node`, which `is_set()`, `is_valid()` and `id_trait_values()` use already. No test of a trait's flag in
-a get, and no change of behavior (the plan's 0i).
+**Decided for phase 0 by IAP, 2026-12-24, and built but for the off-graph get.** One definition of the node a read uses
+(the plan's 0i): the cache's own node, whatever its state, otherwise the first node above that is set or invalid. The
+trait processor's `find_node`, which `is_set()`, `is_valid()` and `id_trait_values()` use, and the on-graph get take it.
+No test of a trait's flag in a get, and no change of behavior.
+
+- Open: the off-graph get. It passes over its cache's own node when that node is computed (valid, not set), where
+  `find_node` takes it. They differ in two places: `get_revision()` in a scope on the graph that read `_rev` before the
+  object had a revision, and an off-graph processor on a graph cache (`DEFAULT_CACHE()` in a root made on the graph). To
+  decide which of the two is right there; the other then follows it.
 
 **Decided for phase 0 by IAP and AMD, 2026-12-21, and built.** `is_set()` below an object's scope was a bug: it looked
 in the current cache only, and an imported node didn't count as set, so in a scope with its own cache it was false for
