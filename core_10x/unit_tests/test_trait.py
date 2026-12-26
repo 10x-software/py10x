@@ -241,7 +241,7 @@ class _DescribeTraitable(Traitable):
         ('a', {'name': 'a', 'type': 'str', 'flags': ['ID'], 'tip': 'the a'}),  # no default, no getter: neither key
         ('b', {'name': 'b', 'type': 'str', 'flags': ['ID_LIKE'], 'tip': 'B'}),  # ID_LIKE includes the ID bit, but isn't an ID trait
         ('c', {'name': 'c', 'type': '_DescribeColor', 'flags': [], 'tip': 'C', 'default': 'BLUE'}),
-        ('d', {'name': 'd', 'type': 'list', 'flags': ['HIDDEN', 'STICKY'], 'tip': 'D', 'default': []}),  # STICKY, not its alias OFFGRAPH_SET
+        ('d', {'name': 'd', 'type': 'list', 'flags': ['HIDDEN', 'STICKY'], 'tip': 'D', 'default': []}),
         ('e', {'name': 'e', 'type': 'int', 'flags': ['RUNTIME'], 'tip': 'E', 'getter': True}),
         ('f', {'name': 'f', 'type': 'any', 'flags': ['RUNTIME'], 'tip': 'F'}),
         ('g', {'name': 'g', 'type': 'date', 'flags': [], 'tip': 'G', 'default': '20261205'}),  # default is serialized

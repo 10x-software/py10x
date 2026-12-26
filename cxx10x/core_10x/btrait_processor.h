@@ -16,7 +16,7 @@ using PyBoundMethod = std::function<py::object()>;
 class BTraitProcessor {
 public:
 
-    static py::object get_node_value_on_graph(BTraitableProcessor* proc, BasicNode* node, const PyBoundMethod& f);
+    static py::object get_node_value_on_graph(BTraitableProcessor* proc, BasicNode* node, const PyBoundMethod& f, bool keep_as_set = false);
 
     //---- Getting trait value
 

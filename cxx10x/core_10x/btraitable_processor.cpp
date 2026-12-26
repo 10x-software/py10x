@@ -166,7 +166,7 @@ bool BTraitableProcessor::accept_existing(BTraitable *obj) const {
             origin_cache->set_lazy_load_flags(tid, XCache::REPLACE_EXISTING);
             return false;
         }
-        origin_cache->remove_temp_object_cache(obj->tid());
+        cache->remove_temp_object_cache(obj->tid());
         obj->set_id_value(id_value);
         obj->set_origin_cache(origin_cache);
         return true;

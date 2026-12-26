@@ -247,14 +247,3 @@ def test_m_apply_does_not_mutate_original():
     original = T(10) // 'keep me'
     M() // 'other'
     assert original.ui_hint.tip == 'keep me'
-
-
-#----------------------------------------------------------------------------
-#   T.STICKY alias
-#----------------------------------------------------------------------------
-
-
-def test_t_sticky_has_same_value_as_offgraph_set():
-    from py10x_kernel import BTraitFlags
-
-    assert T.STICKY.value() == BTraitFlags.OFFGRAPH_SET.value()

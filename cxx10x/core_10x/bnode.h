@@ -69,6 +69,7 @@ public:
 
     void assign_value(const py::object& v)      { m_value = v; }
     void assign(const py::object& v)            { assign_value(v); m_state |= STATE_VALID; }
+    void assign_as_set(const py::object& v)     { BasicNode::set(v); }     //-- a getter's value kept as set (T.STICKY): like assign(), it leaves the parents alone
     void set_imported(const py::object& v)      { set(v); m_state |= STATE_IMPORTED; }
     void make_valid()                           { m_state |= STATE_VALID; }
     void make_invalid()                         { m_state &= ~STATE_VALID_AND_SET; }

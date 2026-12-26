@@ -25,7 +25,7 @@ public:
     static constexpr unsigned HIDDEN        = 0x200;
     static constexpr unsigned FAUX          = 0x400;
     static constexpr unsigned ID_LIKE       = ID | FAUX;
-    static constexpr unsigned OFFGRAPH_SET  = 0x800;
+    static constexpr unsigned STICKY        = 0x800;    //-- set after get: the getter's value is kept as set, graph on or off
     static constexpr unsigned TS_TIME       = 0x1000;
     static constexpr unsigned TS_USER       = 0x2000;
     static constexpr unsigned TS            = TS_TIME | TS_USER;
