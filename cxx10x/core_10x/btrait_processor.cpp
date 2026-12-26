@@ -104,7 +104,7 @@ py::object BTraitProcessor::get_style_sheet_on_graph(BTraitableProcessor* proc, 
     return BTraitProcessor::get_node_value_on_graph(proc, node, bound_getter);
 }
 
-//---- Finding the node a get would take its value from
+//---- Finding trait node
 
 //-- the cache's own node, otherwise the one a get would import from the caches above
 BasicNode* BTraitProcessor::find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const {

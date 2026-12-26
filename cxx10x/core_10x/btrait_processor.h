@@ -32,9 +32,10 @@ public:
     py::object get_style_sheet_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait);
     py::object get_style_sheet_on_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait);
 
-    //---- Finding the node a get would take its value from, as proc's scope sees it. Nothing is created or imported.
-    //---- No lock: the caller's
+    //---- Finding trait node
 
+    //-- the node a get in proc's scope would take its value from, or nullptr. It creates and imports nothing.
+    //-- The caller holds proc's mutex
     virtual BasicNode* find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const;
     virtual BasicNode* find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const;
 
