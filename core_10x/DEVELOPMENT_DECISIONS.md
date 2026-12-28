@@ -31,15 +31,17 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
 origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
 
-**Decided for phase 0 by IAP, 2026-12-24, and built but for the off-graph get.** One definition of the node a read uses
-(the plan's 0i): the cache's own node, whatever its state, otherwise the first node above that is set or invalid. The
-trait processor's `find_node`, which `is_set()`, `is_valid()` and `id_trait_values()` use, and the on-graph get take it.
-No test of a trait's flag in a get, and no change of behavior.
+**Decided for phase 0 by IAP, 2026-12-24 and 2026-12-28, and built.** One definition of the node a read uses, for each
+kind of get (the plan's 0i). Off the graph a node is used only if it is set: the first node that is set or invalid, from
+the current cache up, and one computed on the graph is passed over. On the graph a cache's own node is used whatever its
+state, otherwise the first node above that is set or invalid. The get and `find_node`, which `is_set()`, `is_valid()` and
+`id_trait_values()` use, take the same one. No test of a trait's flag in a get, and no read changes.
 
-- Open: the off-graph get. It passes over its cache's own node when that node is computed (valid, not set), where
-  `find_node` takes it. They differ in two places: `get_revision()` in a scope on the graph that read `_rev` before the
-  object had a revision, and an off-graph processor on a graph cache (`DEFAULT_CACHE()` in a root made on the graph). To
-  decide which of the two is right there; the other then follows it.
+- `is_valid()` follows the get where the two differed: off the graph on a graph cache (`DEFAULT_CACHE()` in a root made
+  on the graph) it is false for a trait computed on the graph, as a read there computes it again.
+- Rejected: the cache's own node whatever its state, off the graph too. `get_revision()` in a scope on the graph that
+  had read `_rev` before the object had a revision would give that scope's 0, and a save from it would be refused.
+- Open: in such a `DEFAULT_CACHE()`, `invalidate_value()` leaves what was computed from the trait on the graph valid.
 
 **Decided for phase 0 by IAP and AMD, 2026-12-21, and built.** `is_set()` below an object's scope was a bug: it looked
 in the current cache only, and an imported node didn't count as set, so in a scope with its own cache it was false for

@@ -42,10 +42,9 @@ a root's own global cache                 made by create_root(), freed with it
 
 ## Phase 0: prep
 
-What doesn't need the global cache, done first so that phase 1 is only the global cache. Five parts are built (0a, 0b,
-0c, 0e, 0g). Each stands on its own, and none changes where an object lives. 0d is decided and not built. 0i follows from
-0e: it is built for `find_node` and the on-graph get, and waits for a decision for the off-graph get. 0f is proposed, and
-0h is deferred. The letters name the parts; the order of work is at the end.
+What doesn't need the global cache, done first so that phase 1 is only the global cache. Six parts are built (0a, 0b,
+0c, 0e, 0g, 0i). Each stands on its own, and none changes where an object lives. 0d is decided and not built, 0f is
+proposed, and 0h is deferred. The letters name the parts; the order of work is at the end.
 
 ### 0a. Existing issues, found while prototyping phase 1
 
@@ -183,7 +182,7 @@ above it, and for a `global_cache` object made in it.
     for an object that isn't usable in the current scope they raise "not usable", as a read does, where they returned
     false.
 - The narrower way, not taken: change the processor's `is_set` only, not `BasicNode::is_set()`.
-- The get makes the same lookup its own way: one definition for both is 0i.
+- The get made the same lookup its own way: one definition for both is 0i.
 - **The ID check goes with it.** `do_set_trait_value` refuses to change an ID trait that `is_set()`, and
   `deserialize_traits` skips one by the same test. So below an object's scope an ID trait can be given a what-if value
   (0a). The change of `is_set()` closes that, with no change to the two callers:
@@ -312,77 +311,83 @@ Now the two pairs match each other, and `get_value()` / `get_trait_value()` and 
   `TraitableHeir` takes `is_trait_set()`; the tests take names.
 - `CHANGELOG.md`, under "Changed", breaking.
 
-### 0i. One definition of the node a read uses (built on the graph; off the graph, a decision is pending)
+### 0i. One definition of the node a read uses (built)
 
-A follow-up to 0e (IAP, 2026-12-24). `BTraitProcessor::find_node` gives the node a get would take its value from:
-`is_set()`, `is_valid()` and `id_trait_values()` use it. The get made the same lookup its own way, so the two could
-drift apart, as they did for `EVAL_ONCE` (0a, "Found in review, and fixed").
+A follow-up to 0e (IAP, 2026-12-24). `find_node` gives the node a get would take its value from: `is_set()`,
+`is_valid()` and `id_trait_values()` use it. The get made the same lookup its own way, so the two could drift apart, as
+they did for `EVAL_ONCE` (0a, "Found in review, and fixed"). They had: off the graph they gave different nodes in two
+places (below).
 
-- **The definition, built 2026-12-26: `XCache::find_node_to_read`.** The cache's own node, whatever its state, otherwise
-  the first node above that is set or invalid. It gives the node, and whether it is the cache's own. Nothing is created
-  or imported.
-  - `BTraitProcessor::find_node` takes it.
-  - On the graph, `XCache::find_or_create_node` takes it for a read, and `get_value_on_graph` calls that as before. The
-    cache's own node is returned as it is. Otherwise a node is made, and takes a copy of the value found above, if that
-    node is valid.
-  - The caller hands in the cache's own node: `find_node` finds it by the object's ID, `find_or_create_node` in the
-    object's entry, which it has. Looked up in the helper, a cached read on the graph took about 26 instructions more
-    on a Release kernel.
-  - No change of behavior. For a set or an invalidate, `find_or_create_node` looks at its own cache only, as before.
-- **Off the graph: not built.** `get_value_off_graph` calls `find_or_create_object_cache()`, which checks and loads the
-  object, then `find_set_or_invalid_node_in_parents(tid, trait, false)`: the first node that is set or invalid, from the
-  current cache up. The two differ when the current cache has its own node that is valid and not set: a value computed
-  on the graph, and kept. `find_node` takes it. The get passes over it: it takes the first node above that is set or
-  invalid, and runs the getter if there is none.
-- **Where they differ.** Off the graph nothing computed is kept, so it takes an off-graph get on the cache of a scope on
-  the graph. Two ways lead there (probed 2026-12-26):
+- **Decided (IAP, 2026-12-28): off the graph, a node is used only if it is set.** It is what the off-graph get did, so
+  no read changes, and `find_node` follows it. On the graph a cache's own node is used whatever its state: what it
+  computed is kept.
+- **As built: one lookup for each kind of get, in `XCache`.** Nothing is created or imported.
+  - `find_node_to_read_off_graph`: the first node that is set or invalid, from the current cache up. A node that is
+    valid and not set, computed on the graph and kept, is passed over, the cache's own too. An invalid node is found:
+    the value set above is not valid here, and the getter runs.
+  - `find_node_to_read_on_graph`: the cache's own node, whatever its state, otherwise the first node above that is set
+    or invalid. It gives the node, and whether it is the cache's own.
+  - The caller hands in the cache's own node, as each has its own way to it: by the object's ID, or in the object's
+    entry that `find_or_create_object_cache()` gave it. Looked up in the helper, a cached read on the graph took about
+    26 instructions more on a Release kernel.
+- **Who takes them.**
+  - The gets. `get_value_off_graph` takes the first, after `find_or_create_object_cache()`, which checks and loads the
+    object. `XCache::find_or_create_node` takes the second for a read, and `get_value_on_graph` calls that as before:
+    the cache's own node is returned as it is; otherwise a node is made, and takes a copy of the value found above, if
+    that node is valid.
+  - The trait processor's `find_node_off_graph` and `find_node_on_graph`, beside its two gets. `EvalOnceProc` overrides
+    both with the origin cache's node, as it overrides its gets.
+  - `BTraitableProcessor::find_node` picks the one for its kind of get, as it picks the get: an off-graph processor the
+    first, an on-graph one the second, a set-value tracker its parent's. `is_valid()`, `is_set()` and
+    `id_trait_values()` ask it. So neither class tests the other's flag.
+- **Where the get and `find_node` gave different nodes.** `find_node` took the cache's own node whatever its state, off
+  the graph too. Off the graph nothing computed is kept, so they differed only for an off-graph get on the cache of a
+  scope on the graph. Two ways lead there (probed 2026-12-26):
   1. **`get_revision()` in a scope on the graph:** `GRAPH_ON()`, `INTERACTIVE()`, a `Scenario`, a root made in one. It
      calls the off-graph get whatever the processor's mode, so that the revision is not a dependency of the getter that
      reads it. The scope has `_rev` computed when it read it as a trait (`obj._rev`) before the object had a revision: 0.
-     - Nothing set above: both give 0. The get runs the default getter for it.
-     - The revision is set above afterwards, e.g. by a save in `DEFAULT_CACHE()` inside the scope: `obj._rev` and
-       `find_node` give the scope's 0, `get_revision()` gives the revision above. A save from the scope takes it, and
-       goes through; with the scope's 0 the store refuses it as a duplicate key.
+     - Nothing set above: `get_revision()` gives 0 too. The get runs the default getter for it.
+     - The revision is set above afterwards, e.g. by a save in `DEFAULT_CACHE()` inside the scope: `obj._rev` gives the
+       scope's 0, and `get_revision()` the revision above, so a save from the scope goes through.
      - When the scope read `_rev` after it was set above, it has a copy of it, which is set: both give the copy, also
        after the revision above has changed.
+     - Nothing changes here: `find_node_off_graph` is the lookup that goes with it.
   2. **An off-graph processor on a graph cache:** `DEFAULT_CACHE()` in a root made on the graph, by `create_root()` or
      `AsOfContext` in a scope on the graph. The root's cache is its default cache, and `DEFAULT_CACHE()` is off the graph
      whatever that cache is. So are `CHANGE_MODE()`, `DEBUG_ON()` and the like inside it, and a set-value tracker.
-     - A trait computed on the graph in the root, read there off the graph: `is_valid()` is true, and the get runs the
-       getter again, at every read.
-     - A `STICKY` trait is then set to what the getter gave, which invalidates what was computed from the first value.
-     - Also found there, and not changed: `invalidate_value()` removes the node, and what was computed from it on the
-       graph stays valid. The off-graph get computes it again; a read on the graph gives the stale value.
+     - A trait computed on the graph in the root, read there off the graph: the get runs the getter again, at every
+       read, and sets a `STICKY` trait to what it gave. As before.
+     - **`is_valid()` was true there, and is now false:** the one thing that changes.
+     - Found there, and not changed: `invalidate_value()` removes the node, and what was computed from it on the graph
+       stays valid. The off-graph get computes it again; a read on the graph gives the stale value.
   - **Not a way to it:**
     - `create_with_cache`, which a lazy load, a constructor, `existing_instance()`, an `EVAL_ONCE` getter and a
       `ScenarioResult` in a `Scenario` run under: its processor is on the graph when the cache is a graph cache, and only
       then.
-    - `GRAPH_OFF()` below a scope on the graph: its own cache keeps nothing computed, and both pass over a node computed
-      above.
+    - `GRAPH_OFF()` below a scope on the graph: its own cache keeps nothing computed, and both lookups pass over a node
+      computed above.
     - A `STICKY` trait off the graph on a cache that is not a graph cache: the get sets what it computed.
-  - **In the suites,** with both lookups logged in every off-graph get (2026-12-26): they differ in one test,
+  - **In the suites,** with both lookups logged in every off-graph get (2026-12-26): they differed in one test,
     `test_save` of `xx_fin/xxfin/unit_tests/test_fin_calendar.py`, with the same value: `_rev` read, then a save, in a
     root on the graph. No test has an off-graph processor on a graph cache.
-- **To decide: which of the two is right where they differ.** The other one then follows it.
-  - *The get's rule: off the graph, a computed node is passed over.* No read changes. `find_node` follows the get of its
-    processor, so `is_valid()` becomes false in 2. Two lookups then, one for each kind of get, each shared with
-    `find_node`.
-  - *`find_node`'s rule: the cache's own node, whatever its state.* The off-graph get takes `find_node_to_read`, and there
-    is one lookup. In 1, `get_revision()` gives the scope's 0, and the save from the scope is refused. In 2, a read gives
-    the value computed on the graph, also the stale one, and a `STICKY` trait is not set by it.
+- **Not taken: the cache's own node whatever its state, off the graph too.** One lookup for both kinds of get. But in 1
+  `get_revision()` gives the scope's 0, and the store refuses the save from the scope as a duplicate key; in 2 a read
+  gives the value computed on the graph, the stale one too, and a `STICKY` trait is not set by it.
 - **A get is the hot spot.** No test of a trait's flag was added to it: what differs by trait is the trait processor's,
-  as `EvalOnceProc` does it. Timed 2026-12-26, a read from Python (`get_trait_value`), before and after:
-  - **Instructions of one read** (valgrind): about 2,600 on a Release kernel and 18,000 on a Debug one, most of them
-    the interpreter's and pybind11's. A cached read on the graph takes up to 10 more on Release, and about 50 more on
-    Debug, where the helper is a call. A first read takes no more. Off the graph, and for `is_valid()`, Release is the
-    same within 5.
-  - **Wall clock:** 210 to 250 ns for a read that finds its value on a Release kernel, and about 3 µs on a Debug one.
-    The same kernel timed twice is within 2%. The same source linked at another place in memory reads up to 4% faster
-    or slower, so each version was timed at several, nine on Release and five on Debug: the medians after are between
-    5% below and 2% above the medians before on Release, and between 3% below and 4% above on Debug.
-  - With the off-graph get on `find_node_to_read` too (`find_node`'s rule above, built to time it): an off-graph read
-    takes 37 to 62 instructions fewer on Release, as it looks up the object's entry once, not twice, and is 3% to 6%
-    faster on Debug. Through the virtual `find_node` it takes 63 to 72 more.
+  as `EvalOnceProc` does it. Timed 2026-12-28, a read from Python (`get_trait_value`), before and after:
+  - **Instructions of one read** (valgrind, Release kernel): about 2,600, most of them the interpreter's and
+    pybind11's. Off the graph a read takes 21 to 50 fewer: it looks up the object's entry once, not twice. On the
+    graph a cached read takes 4 to 6 more, and 21 more with arguments. A first read differs by less than 100 either
+    way, of 5,500 to 8,500. `is_valid()` takes 10 to 17 more, for the call through the processor.
+  - **On a Debug kernel** a read is about 18,000 instructions, and the count moves by up to 1,000 from one build to the
+    next with the place of pybind11's map of types in memory, so it says little. The kernel's own part of a cached read
+    on the graph is about 80 more: the helper is a call there.
+  - **Wall clock:** about 200 to 240 ns for a read that finds its value on a Release kernel, and about 3 µs on a Debug
+    one. The same kernel timed twice is within 2%. The same source linked at another place in memory reads up to 4%
+    faster or slower, so each version was timed at several, nine on Release and five on Debug, and the medians
+    compared. On Release an off-graph read is 1% to 4% faster and a cached read on the graph is within 1%; all reads
+    are between 5% faster and 3% slower. On Debug they are between 4% faster and 7% slower, with no direction.
+  - Not taken: the off-graph get through the virtual `find_node`, 63 to 72 instructions more a read on Release.
 
 ### Tests for phase 0
 
@@ -400,8 +405,8 @@ drift apart, as they did for `EVAL_ONCE` (0a, "Found in review, and fixed").
 - `core_10x/unit_tests/test_export_nodes.py`: a value only read in a staging scope is not exported.
 - `core_10x/unit_tests/test_find_node.py` (0i): a get runs the getter when `is_valid()` is false, and only then, in each
   kind of scope with its own cache, below the default cache, a `GRAPH_ON()` and a `GRAPH_OFF()`, for a trait that is set,
-  computed, read or invalidated above; two scopes below; with arguments. Off the graph on a graph cache it should too:
-  an expected failure, until 0i is decided.
+  computed, read or invalidated above; two scopes below; with arguments; off the graph on a graph cache.
+  `get_revision()` passes over a revision computed on the graph.
 - `core_10x/unit_tests/test_traitable.py`: `is_set()` by name and `is_trait_set()` by trait (0g).
 - `core_10x/unit_tests/test_evict_from_cache.py`: a handle to an object of the scope above, made in a scope below: its
   eviction is refused. Made after that scope has read the object, it should be too: an expected failure, until open
@@ -598,8 +603,7 @@ drift apart, as they did for `EVAL_ONCE` (0a, "Found in review, and fixed").
 
 ## Order of work
 
-0. Phase 0. Built: 0a, 0b, 0c, 0e and 0g, and 0i but for the off-graph get. Then 0d, the rest of 0i, and 0f. 0h, the
-   supported uses of shared processors, is deferred.
+0. Phase 0. Built: 0a, 0b, 0c, 0e, 0g and 0i. Then 0d and 0f. 0h, the supported uses of shared processors, is deferred.
    Kernel and core together.
 1. Kernel: `GlobalCache`, the parent of thread default caches and of roots, and its mutex.
 2. Core: `existing_instances_by_filter`, test isolation.
