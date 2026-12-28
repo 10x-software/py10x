@@ -102,6 +102,25 @@ class SlowToFill(Traitable):
         super().deserialize_traits(trait_values)
 
 
+class FilledWhere(Traitable):
+    name: str   = T(T.ID)
+    price: int  = T()
+
+    def deserialize_traits(self, trait_values):
+        FILLED.append(BTP.current().cache())
+        super().deserialize_traits(trait_values)
+
+
+class LoadsLate(Traitable):
+    name: str   = RT(T.ID)
+    value: int  = RT()
+
+    def value_get(self) -> int:
+        GETTER_INSIDE.set()
+        time.sleep(0.2)     #-- B's thread calls load() meanwhile, and waits for this getter
+        return FilledWhere.existing_instance(name = self.name).price    #-- loads the reference
+
+
 class Tracked:
     def __del__(self):
         RELEASED.set()
@@ -121,6 +140,7 @@ LOAD_INSIDE     = threading.Event()
 RELEASED        = threading.Event()
 FILL_INSIDE     = threading.Event()
 GETTER_INSIDE   = threading.Event()
+FILLED          = []
 
 
 def run_in_threads(*fs) -> list:
@@ -401,6 +421,33 @@ def test_a_load_in_one_thread_holds_off_another(ts_instance, request):
                 return stored.price
 
         assert run_in_threads(load, read) == [5, 5]
+
+
+def test_a_load_that_waited_for_another_threads_load_refreshes_its_own_scope_only(ts_instance, request):
+    """load() reads the load flag under the mutex: an object loaded above while it waited is not loaded there again."""
+    name = request.node.name
+    with ts_instance:
+        with BTP.create_root():
+            FilledWhere(name = name, price = 5, _update = True).save().throw()
+
+        graph = GRAPH_ON(share = name)
+        with graph:
+            stored = FilledWhere.existing_instance(name = name)
+
+        GETTER_INSIDE.clear()
+        FILLED.clear()
+
+        def read():
+            with BTP.get_shared(name):
+                return LoadsLate(name = name).value
+
+        def load():
+            assert GETTER_INSIDE.wait(TIMEOUT)
+            with BTP.get_shared(name), GRAPH_ON():
+                return FilledWhere.load(stored.id()).price
+
+        assert run_in_threads(read, load) == [5, 5]
+        assert [cache is graph.cache() for cache in FILLED] == [True, False]
 
 
 def test_a_thread_off_graph_has_its_own_default_cache():

@@ -3,7 +3,7 @@
 from datetime import datetime
 
 import pytest
-from core_10x.exec_control import BTP
+from core_10x.exec_control import BTP, DEFAULT_CACHE, GRAPH_OFF, GRAPH_ON
 from core_10x.traitable import T, Traitable
 from core_10x.ts_store import TsStore
 
@@ -73,6 +73,18 @@ def test_the_revision_is_set_before_the_traits_in_a_refresh(fill):
         fill(ref)
         assert REVISIONS == [2]
         assert ref.v == 2
+
+
+@pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF], ids = ['GRAPH_ON', 'GRAPH_OFF'])
+def test_reload_under_default_cache_of_an_object_still_to_load_fills_it_once(scope):
+    """The lazy load has filled the cache the processor is on: the scope around it is not the one to compare with."""
+    with TsStore.instance_from_uri('duckdb://'):
+        ref = _stored(Filled, 'default', v = 1)
+        REVISIONS.clear()
+        with scope(), DEFAULT_CACHE():
+            assert ref.reload()
+
+        assert REVISIONS == [1]
 
 
 @pytest.mark.xfail(reason = 'the revision is set first, so a half-filled object has the stored one: docs/global_cache_plan.md, 0d', strict = True)

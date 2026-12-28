@@ -563,10 +563,11 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
 
     //-- An object still to load is loaded in its origin cache, as a lazy load would do. Loaded into the current scope, its
     //-- values would be gone with it, and the object would count as loaded.
+    //-- The origin cache's mutex is taken before LOAD_REQUIRED is read, as in lazy_load_if_needed(): an object that another
+    //-- thread loads meanwhile is one already loaded. The flag is cleared before the values are set: no thread sees it in between.
+    const ProcLock lock(obj->origin_cache()->mutex());
     const auto to_load = obj->lazy_load_flags() & XCache::LOAD_REQUIRED;    //-- first: it may move the object to the cache above
     const auto origin_cache = obj->origin_cache();
-    //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
-    const ProcLock lock(origin_cache->mutex());
     auto cache = ThreadContext::current_traitable_proc()->cache();      //-- an object already loaded is refreshed in the current scope only
     if (to_load) {
         if (stored)
@@ -661,11 +662,12 @@ py::object BTraitable::_reload(const bool rev_only) {
             serialized_data.clear();
             serialized_data[BNucleus::REVISION_TAG()] = revision;
         }
-        if (needs_lazy_load && origin_cache_is(ThreadContext::current_cache()))
+        //-- a lazy load calls this under a processor on the origin cache; reload() fills the scope it is called in
+        const auto cache = ThreadContext::current_traitable_proc()->cache();
+        if (needs_lazy_load && origin_cache_is(cache))
             return serialized_data; // -- already loaded in current cache
 
-        //-- a lazy load calls this under a processor on the origin cache; reload() fills the scope it is called in
-        fill(ThreadContext::current_traitable_proc()->cache(), cls->get_field(serialized_data, BNucleus::REVISION_TAG()), serialized_data);
+        fill(cache, cls->get_field(serialized_data, BNucleus::REVISION_TAG()), serialized_data);
         return serialized_data;
     }
     return py::none();
