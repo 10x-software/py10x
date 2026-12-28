@@ -282,25 +282,25 @@ void BTraitableProcessor::end_using() const {
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = trait->proc()->find_node(this, obj, trait);
+    const auto node = find_node(obj, trait);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = trait->proc()->find_node(this, obj, trait, args);
+    const auto node = find_node(obj, trait, args);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = trait->proc()->find_node(this, obj, trait);
+    const auto node = find_node(obj, trait);
     return node != nullptr && node->is_set();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = trait->proc()->find_node(this, obj, trait, args);
+    const auto node = find_node(obj, trait, args);
     return node != nullptr && node->is_set();
 }
 
@@ -362,6 +362,15 @@ py::dict BTraitableProcessor::do_find_dependencies(BTraitable* obj, const BTrait
 }
 
 class OffGraphNoConvertNoDebug : public BTraitableProcessor {
+public:
+    BasicNode* find_node(const BTraitable* obj, const BTrait* trait) const final {
+        return trait->proc()->find_node_off_graph(this, obj, trait);
+    }
+
+    BasicNode* find_node(const BTraitable* obj, const BTrait* trait, const py::args& args) const final {
+        return trait->proc()->find_node_off_graph(this, obj, trait, args);
+    }
+
 protected:
     void do_invalidate_trait_value(BTraitable* obj, const BTrait* trait) const final {
         trait->proc()->invalidate_value_off_graph(this, obj, trait);
@@ -440,6 +449,15 @@ protected:
 };
 
 class OnGraphNoConvertNoDebug : public BTraitableProcessor {
+public:
+    BasicNode* find_node(const BTraitable* obj, const BTrait* trait) const final {
+        return trait->proc()->find_node_on_graph(this, obj, trait);
+    }
+
+    BasicNode* find_node(const BTraitable* obj, const BTrait* trait, const py::args& args) const final {
+        return trait->proc()->find_node_on_graph(this, obj, trait, args);
+    }
+
 protected:
     void do_invalidate_trait_value(BTraitable* obj, const BTrait* trait) const final {
         trait->proc()->invalidate_value_on_graph(this, obj, trait);

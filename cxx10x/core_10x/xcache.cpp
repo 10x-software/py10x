@@ -73,7 +73,7 @@ BasicNode* XCache::find_or_create_node(BTraitable *obj, const BTrait* trait, int
     if (!import_from_parents)
         return oc->find_or_create_node(trait, node_type);
 
-    const auto found = find_node_to_read(oc->find_node(trait), obj->tid(), trait);
+    const auto found = find_node_to_read_on_graph(oc->find_node(trait), obj->tid(), trait);
     if (found.own)
         return found.node;
 
@@ -90,7 +90,7 @@ BasicNode* XCache::find_or_create_node(BTraitable *obj, const BTrait* trait, int
     if (!import_from_parents)
         return oc->find_or_create_node(trait, node_type, args);
 
-    const auto found = find_node_to_read(oc->find_node(trait, args), obj->tid(), trait, args);
+    const auto found = find_node_to_read_on_graph(oc->find_node(trait, args), obj->tid(), trait, args);
     if (found.own)
         return found.node;
 

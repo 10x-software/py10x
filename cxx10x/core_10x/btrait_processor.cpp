@@ -11,10 +11,9 @@
 
 
 py::object BTraitProcessor::get_value_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait) {
-    const auto & tid = obj->tid();
     const auto cache = proc->cache();
-    cache->find_or_create_object_cache(obj); // handle lazy load
-    if (const auto node = cache->find_set_or_invalid_node_in_parents(obj->tid(), trait, false))
+    const auto oc = cache->find_or_create_object_cache(obj); // handle lazy load
+    if (const auto node = cache->find_node_to_read_off_graph(oc->find_node(trait), obj->tid(), trait))
         if (node->is_valid())
             return node->value();
 
@@ -26,10 +25,9 @@ py::object BTraitProcessor::get_value_off_graph(BTraitableProcessor* proc, BTrai
 }
 
 py::object BTraitProcessor::get_value_off_graph(BTraitableProcessor* proc, BTraitable* obj, const BTrait* trait, const py::args& args) {
-    const auto & tid = obj->tid();
     const auto cache = proc->cache();
-    cache->find_or_create_object_cache(obj); // handle lazy load
-    if (const auto node = cache->find_set_or_invalid_node_in_parents(tid, trait, args, false))
+    const auto oc = cache->find_or_create_object_cache(obj); // handle lazy load
+    if (const auto node = cache->find_node_to_read_off_graph(oc->find_node(trait, args), obj->tid(), trait, args))
         if (node->is_valid())
             return node->value();
 
@@ -97,17 +95,31 @@ py::object BTraitProcessor::get_style_sheet_on_graph(BTraitableProcessor* proc, 
 
 //---- Finding the node a get would take its value from
 
-//-- XCache::find_node_to_read: the lookup the on-graph get makes too, in XCache::find_or_create_node
-BasicNode* BTraitProcessor::find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const {
+//-- the cache's lookup for that kind of get: get_value_off_graph makes it too, and so does the on-graph get, in
+//-- XCache::find_or_create_node
+
+BasicNode* BTraitProcessor::find_node_off_graph(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const {
     const auto cache = proc->cache();
     const auto& tid = obj->tid();
-    return cache->find_node_to_read(cache->find_node(tid, trait), tid, trait).node;
+    return cache->find_node_to_read_off_graph(cache->find_node(tid, trait), tid, trait);
 }
 
-BasicNode* BTraitProcessor::find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const {
+BasicNode* BTraitProcessor::find_node_off_graph(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     const auto cache = proc->cache();
     const auto& tid = obj->tid();
-    return cache->find_node_to_read(cache->find_node(tid, trait, args), tid, trait, args).node;
+    return cache->find_node_to_read_off_graph(cache->find_node(tid, trait, args), tid, trait, args);
+}
+
+BasicNode* BTraitProcessor::find_node_on_graph(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const {
+    const auto cache = proc->cache();
+    const auto& tid = obj->tid();
+    return cache->find_node_to_read_on_graph(cache->find_node(tid, trait), tid, trait).node;
+}
+
+BasicNode* BTraitProcessor::find_node_on_graph(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const {
+    const auto cache = proc->cache();
+    const auto& tid = obj->tid();
+    return cache->find_node_to_read_on_graph(cache->find_node(tid, trait, args), tid, trait, args).node;
 }
 
 //---- Invalidating trait value
@@ -241,11 +253,11 @@ py::object EvalOnceProc::get_value_off_graph(BTraitableProcessor* proc, BTraitab
     return value;
 }
 
-BasicNode* EvalOnceProc::find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const {
+BasicNode* EvalOnceProc::find_node_off_graph(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait) const {
     return obj->origin_cache()->find_node(obj->tid(), trait);     // Eval Once trait is kept in origin cache, whatever the scope
 }
 
-BasicNode* EvalOnceProc::find_node(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const {
+BasicNode* EvalOnceProc::find_node_off_graph(const BTraitableProcessor* proc, const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     return obj->origin_cache()->find_node(obj->tid(), trait, args);
 }
 

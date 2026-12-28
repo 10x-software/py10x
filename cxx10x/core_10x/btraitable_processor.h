@@ -177,6 +177,11 @@ public:
     //-- end of BTraitable::initialize(), which sets values via its own temporary processor, unseen here
     virtual void            post_initialize(BTraitable* obj, bool non_id_values_set)    {}
 
+    //-- the node a get under this processor would take its value from: the trait processor's lookup for its kind of get.
+    //-- No lock: the caller's
+    [[nodiscard]] virtual BasicNode*    find_node(const BTraitable* obj, const BTrait* trait) const = 0;
+    [[nodiscard]] virtual BasicNode*    find_node(const BTraitable* obj, const BTrait* trait, const py::args& args) const = 0;
+
     bool                    is_valid(const BTraitable* obj, const BTrait* trait) const;
     bool                    is_valid(const BTraitable* obj, const BTrait* trait, const py::args& args) const;
     bool                    is_set(const BTraitable* obj, const BTrait* trait) const;
@@ -279,6 +284,9 @@ public:
     void end_using() const override;
 
     ExecStack* exec_stack() override { return m_parent->exec_stack(); }
+
+    [[nodiscard]] BasicNode* find_node(const BTraitable* obj, const BTrait* trait) const override                           { return m_parent->find_node(obj, trait); }
+    [[nodiscard]] BasicNode* find_node(const BTraitable* obj, const BTrait* trait, const py::args& args) const override     { return m_parent->find_node(obj, trait, args); }
 
     [[nodiscard]] py::list tracked_objects() const;
     void clear();

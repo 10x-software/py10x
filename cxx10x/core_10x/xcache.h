@@ -335,45 +335,51 @@ public:
 
     [[nodiscard]] bool is_descendent_of_origin(const BTraitable* obj) const;
 
-    BasicNode* find_set_or_invalid_node_in_parents(const TID& tid, const BTrait* trait, const bool parents_only=true) const {
-        auto parent = parents_only ? m_parent : this;
-        while(parent) {
-            if (const auto node = parent->find_node(tid, trait)) {
-                if (node->is_set() || !node->is_valid()) {
-                    return node;
-                }
-            }
-            parent = parent->m_parent;
-        }
-        return nullptr;
-    }
-    BasicNode* find_set_or_invalid_node_in_parents(const TID& tid, const BTrait* trait, const py::args& args, const bool parents_only=true) const {
-        auto parent = parents_only ? m_parent : this;
-        while(parent) {
-            if (const auto node = parent->find_node(tid, trait, args)) {
+    BasicNode* find_set_or_invalid_node_in_parents(const TID& tid, const BTrait* trait) const {
+        for (auto parent = m_parent; parent; parent = parent->m_parent)
+            if (const auto node = parent->find_node(tid, trait))
                 if (node->is_set() || !node->is_valid())
                     return node;
-            }
-            parent = parent->m_parent;
-        }
         return nullptr;
     }
-    //-- What a read of a trait finds, in this cache or above it
+    BasicNode* find_set_or_invalid_node_in_parents(const TID& tid, const BTrait* trait, const py::args& args) const {
+        for (auto parent = m_parent; parent; parent = parent->m_parent)
+            if (const auto node = parent->find_node(tid, trait, args))
+                if (node->is_set() || !node->is_valid())
+                    return node;
+        return nullptr;
+    }
+
+    //---- The node a read takes its value from, as this cache sees it. Nothing is created or imported. One definition for
+    //---- each kind of get, which the get and BTraitProcessor::find_node_* both take (docs/global_cache_plan.md, 0i).
+    //---- own: this cache's node, null if it has none. The caller looks it up: each has its own, cheapest way to it
+
+    //-- Off the graph a node is used only if it is set: one that is valid and not set, computed on the graph and kept, is
+    //-- passed over, this cache's own too. So: the first node that is set or invalid, from this cache up
+    [[nodiscard]] BasicNode* find_node_to_read_off_graph(BasicNode* own, const TID& tid, const BTrait* trait) const {
+        if (own && (own->is_set() || !own->is_valid()))
+            return own;
+        return find_set_or_invalid_node_in_parents(tid, trait);
+    }
+    [[nodiscard]] BasicNode* find_node_to_read_off_graph(BasicNode* own, const TID& tid, const BTrait* trait, const py::args& args) const {
+        if (own && (own->is_set() || !own->is_valid()))
+            return own;
+        return find_set_or_invalid_node_in_parents(tid, trait, args);
+    }
+
     struct NodeToRead {
         BasicNode*  node;   //-- null: no node here, and none above that is set or invalid
         bool        own;    //-- this cache's own node, not one of a cache above
     };
 
-    //-- The node a read takes its value from, as this cache sees it: its own node, whatever its state, otherwise the first
-    //-- node above that is set or invalid. Nothing is created or imported. The one definition: BTraitProcessor::find_node and
-    //-- find_or_create_node both take it (docs/global_cache_plan.md, 0i).
-    //-- own: this cache's node, null if it has none. The caller looks it up: each has its own, cheapest way to it
-    [[nodiscard]] NodeToRead find_node_to_read(BasicNode* own, const TID& tid, const BTrait* trait) const {
+    //-- On the graph this cache's own node is used whatever its state: what it computed is kept. Otherwise the first node
+    //-- above that is set or invalid
+    [[nodiscard]] NodeToRead find_node_to_read_on_graph(BasicNode* own, const TID& tid, const BTrait* trait) const {
         if (own)
             return { own, true };
         return { find_set_or_invalid_node_in_parents(tid, trait), false };
     }
-    [[nodiscard]] NodeToRead find_node_to_read(BasicNode* own, const TID& tid, const BTrait* trait, const py::args& args) const {
+    [[nodiscard]] NodeToRead find_node_to_read_on_graph(BasicNode* own, const TID& tid, const BTrait* trait, const py::args& args) const {
         if (own)
             return { own, true };
         return { find_set_or_invalid_node_in_parents(tid, trait, args), false };

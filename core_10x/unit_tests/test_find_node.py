@@ -1,5 +1,5 @@
-"""The node a read uses has one definition (docs/global_cache_plan.md, 0i): is_valid() and is_set() ask about it without
-reading, and a get takes its value from it. These tests fail if the two come apart."""
+"""The node a read uses has one definition for each kind of get (docs/global_cache_plan.md, 0i): is_valid() and is_set()
+ask about it without reading, and a get takes its value from it. These tests fail if the two come apart."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import collections
 import contextlib
 
 import pytest
-from core_10x.exec_control import BTP, DEFAULT_CACHE, GRAPH_OFF, GRAPH_ON, INTERACTIVE
+from core_10x.exec_control import BTP, CACHE_ONLY, CHANGE_MODE, DEFAULT_CACHE, GRAPH_OFF, GRAPH_ON, INTERACTIVE
 from core_10x.scenario import Scenario
 from core_10x.trait_definition import RT, T
 from core_10x.traitable import Traitable
@@ -126,10 +126,40 @@ def test_a_get_with_arguments_reads_the_node_set_above(scope):
     assert obj.w(1) == 5
 
 
-@pytest.mark.xfail(strict = True, reason = 'docs/global_cache_plan.md, 0i: off the graph on a graph cache, a get passes over a computed node that is_valid() counts')
-def test_a_get_off_the_graph_on_a_graph_cache_reads_the_node_is_valid_asks_about():
+def test_off_the_graph_a_node_computed_on_the_graph_is_not_used():
+    """Off the graph a node is used only if it is set. An off-graph processor meets a computed one on a graph cache."""
     with GRAPH_ON(), BTP.create_root():     #-- a root made on the graph: its default cache is a graph cache
         obj = _Read(name = 'root on the graph', _replace = True)
-        assert _read(obj) == GETTER_VALUE       #-- computed on the graph, and kept
-        with DEFAULT_CACHE():                   #-- off the graph, on that cache
+        assert _read(obj) == GETTER_VALUE and obj.is_valid('v')     #-- computed on the graph, and kept
+
+        with DEFAULT_CACHE():               #-- off the graph, on that cache
+            assert not obj.is_valid('v')
             _read(obj)
+            with CHANGE_MODE(debug = 1):
+                assert not obj.is_valid('v')
+                _read(obj)
+
+        runs = _Read.runs['v']
+        assert obj.is_valid('v') and _read(obj) == GETTER_VALUE     #-- on the graph it is still there
+        assert _Read.runs['v'] == runs
+
+
+class _Stored(Traitable):
+    name: str   = T(T.ID)
+    v: int      = T()
+
+
+def test_get_revision_does_not_use_a_revision_computed_on_the_graph():
+    """get_revision() is an off-graph read in every scope: what a scope on the graph computed for _rev, before the object
+    had a revision, is passed over."""
+    with BTP.create_root(), CACHE_ONLY():
+        obj = _Stored(name = 'rev', v = 1, _replace = True)
+        with GRAPH_ON():
+            assert obj._rev == 0 and not obj.is_set('_rev')     #-- computed here, and kept
+            assert obj.get_revision() == 0
+
+            with DEFAULT_CACHE():
+                obj.set_revision(5)         #-- as a save above the scope gives it one
+
+            assert obj._rev == 0            #-- on the graph: the scope's own node
+            assert obj.get_revision() == 5  #-- off the graph: the one set above
