@@ -140,8 +140,8 @@ Three places did it, each in its own way: `BTraitable::lazy_load_if_needed` (thr
 `reload()`, and `deserialize_object` for `load()`, `load_many()` and a history record (`as_of()`, `restore()`). 0a fixed
 two of them one by one. Now `BTraitable::fill` does the fill for all three.
 
-- **The function is given the cache to fill, and holds that cache's `XCache::mutex()`** while it sets the revision and then
-  the traits, under a processor on that cache: the current one, if it is on that cache already. A caller passes the
+- **The function is given the cache to fill, and holds that cache's `XCache::mutex()`** while it sets the traits and then
+  the revision, under a processor on that cache: the current one, if it is on that cache already. A caller passes the
   origin cache for an object still to load, and the current cache for a refresh.
   - `deserialize_object` passes the origin cache for an object still to load, if the data is the stored state. For an
     object already loaded, and for a history record, it passes the current cache.
@@ -162,14 +162,17 @@ two of them one by one. Now `BTraitable::fill` does the fill for all three.
 - **What stays in the callers.** In `lazy_load_if_needed`: the refusal of a lazy reference to a non-storable object, the
   "not found in store" error, and keeping the debug flag. In `_reload`: the revision-only load, and the write into the
   current scope. In `deserialize_object`: the choice of the cache, and clearing the load flags.
-- **Order.** The function sets the revision before the traits. `_reload` did so. `deserialize_object` set the traits
-  first, so `load()`, `load_many()`, `as_of()` and `restore()` change: what runs while the traits are set, a
-  `deserialize_traits` override, a setter or a deserializer, sees the new revision. It saw the one before, 0 for an
-  object still to load.
-- **Open: a fill that raises midway,** e.g. in a trait's deserializer (open issue 5). The object then counts as loaded,
-  with the stored revision and the traits set before the error, and `save()` writes it over the stored object. It is
-  so after a lazy load and a `reload()`, as before, and now after `load()`, `load_many()`, `as_of()` and `restore()`
-  too, by the order above.
+- **Order: the traits, then the revision** (decided by IAP, 2026-12-29). `deserialize_object` did so. `_reload` set the
+  revision first, so a lazy load and `reload()` change: what runs while the traits are set, a `deserialize_traits`
+  override, a setter or a deserializer, sees the revision the object had, 0 for an object still to load. It saw the new
+  one.
+  - Why: a fill that raises midway, e.g. in a trait's deserializer (open issue 5). The object then counts as loaded,
+    with only the traits set before the error. With the revision set first it also had the stored revision, and
+    `save()` wrote it over the stored object. Set last, the revision stays the one the object had, and `save()` is
+    refused: as a duplicate key for an object still to load, and as a revision conflict in a refresh, if the stored
+    object has changed since (checked on DuckDB).
+  - The plan first had the revision before the traits, as `_reload` had it. Built that way, 2026-12-26, it gave
+    `load()`, `load_many()`, `as_of()` and `restore()` the fault of the other two.
 - **Found while building it, 2026-12-26, and fixed, 2026-12-28:**
   - `deserialize_object` read `LOAD_REQUIRED` before it took the origin cache's mutex. If another thread loaded the
     object while it waited for the mutex, it filled the origin cache a second time, with its own data, where `load()`
@@ -375,10 +378,10 @@ drift apart, as they did for `EVAL_ONCE` (0a, "Found in review, and fixed").
   issue 4.
 - `core_10x/unit_tests/test_eval_once.py`: a getter first read in a `GRAPH_ON()` and in a `Scenario`, on an object made
   outside and on one made inside; a getter that raises runs again.
-- `core_10x/unit_tests/test_fill.py`: the revision is set before the traits by a lazy load, `reload()`, `load()`,
-  `load_many()` and `as_of()`, for an object still to load and in a refresh (0d). A `reload()` under `DEFAULT_CACHE()`
-  in a scope with its own cache, of an object still to load, fills the default cache once. After a fill that raises
-  midway, `save()` should not write the object over the stored one: an expected failure, until open issue 5.
+- `core_10x/unit_tests/test_fill.py`: the revision is set after the traits by a lazy load, `reload()`, `load()`,
+  `load_many()` and `as_of()`, for an object still to load and in a refresh (0d). After a fill that raises midway,
+  of an object still to load and in a refresh, `save()` does not write the object over the stored one. A `reload()`
+  under `DEFAULT_CACHE()` in a scope with its own cache, of an object still to load, fills the default cache once.
 - Not written: `EVAL_ONCE` on a global class across threads and roots. It needs phase 1.
 
 ## Phase 1: the global cache
@@ -679,12 +682,13 @@ in `pyproject.toml` here), so its part of step 3 waits for that release, or uses
      that scope knows of the object: a what-if value, and what was computed from it. The object stays above.
    - Such a handle is not usable after its scope, though the object is; a handle made before the read is.
    - Not for a `global_cache` class: its handles start from the default cache, so they are always its own.
-5. **A fill that raises midway leaves an object that `save()` writes over the stored one.** The load flags are cleared
-   and the revision is set before the traits (0d). If a trait's deserializer or setter then raises, the object counts
-   as loaded, with the stored revision and only the traits set before the error. Found while building 0d, 2026-12-26:
-   - Before 0d, by a lazy load and by `reload()`. `load()` set the revision last: its object kept revision 0, and
-     `save()` was refused as a duplicate key (checked on the kernel before 0d, on DuckDB).
-   - Since 0d, by all of them: 0d decided the revision first, as `_reload` had it.
-   - With the traits first and the revision last, a lazy load and `load()` of an object still to load would leave
-     revision 0, by the code. A refresh would leave the revision the object had.
-   - An expected failure in `core_10x/unit_tests/test_fill.py`, for each of the five calls.
+5. **A fill that raises midway left an object that `save()` wrote over the stored one.** Decided by IAP, 2026-12-29:
+   the revision is set last (0d, built).
+   - The load flags are cleared before the traits are set. If a trait's deserializer or setter then raises, the object
+     counts as loaded, with only the traits set before the error. Found while building 0d, 2026-12-26.
+   - A lazy load and `reload()` set the revision first: the object had the stored revision, and `save()` wrote it over
+     the stored object. `load()` set it last: its object kept revision 0, and `save()` was refused as a duplicate key
+     (both checked on the kernel before 0d, on DuckDB).
+   - Now every fill sets it last, and `save()` no longer writes such an object over the stored one (0d, "Order").
+   - Not changed: the object still counts as loaded. A later read gives the traits set before the error and nothing for
+     the rest, and does not load it again.

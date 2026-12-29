@@ -30,12 +30,13 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 **Decided for phase 0, and built (2026-12-26).** One function fills an object from what the store returned, for the
 lazy load, `reload()`, `load()`, `load_many()` and a history record (`as_of()`, `restore()`). It is given the cache to
 fill and holds that cache's `XCache::mutex()`: the origin cache for an object still to load, the current cache for a
-refresh. The revision is set before the traits.
+refresh.
 
-- Open (the plan's open issue 5): a fill that raises midway, e.g. in a trait's deserializer, leaves an object that
-  counts as loaded, with the stored revision and part of its values, and `save()` writes it over the stored object.
-  A lazy load and `reload()` did so before; `load()`, `load_many()`, `as_of()` and `restore()` do since the revision
-  is set first. They set it last: an object still to load kept revision 0, and `save()` was refused.
+- Decided 2026-12-29, by IAP: the traits are set before the revision, not after it as first planned (the plan's open
+  issue 5). A fill that raises midway, e.g. in a trait's deserializer, leaves an object that counts as loaded, with
+  part of its values. With the revision set first it also had the stored revision, and `save()` wrote it over the
+  stored object: a lazy load and `reload()` did so. Set last, the revision stays the one the object had, and `save()`
+  is refused.
 
 **Planned in phase 0, not built (IAP, 2026-12-24).** One definition of the node a read uses: the get takes the trait
 processor's `find_node`, which `is_set()`, `is_valid()` and `id_trait_values()` use already. No test of a trait's flag in

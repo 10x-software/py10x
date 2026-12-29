@@ -50,29 +50,34 @@ def _stored(cls, name: str, **values) -> Traitable:
     return cls.existing_instance(name = name)
 
 
+def _stored_elsewhere(cls, name: str, **values):
+    """As another process would: the stored object gets these values, and its revision moves on."""
+    with BTP.create_root():
+        stored = cls.existing_instance(name = name)
+        stored.set_values(**values).throw()
+        stored.save().throw()
+
+
 @pytest.mark.parametrize('fill', FILLS.values(), ids = FILLS.keys())
-def test_the_revision_is_set_before_the_traits_of_an_object_still_to_load(fill):
+def test_the_revision_is_set_after_the_traits_of_an_object_still_to_load(fill):
     with TsStore.instance_from_uri('duckdb://'):
         ref = _stored(Filled, 'to load', v = 1)
         REVISIONS.clear()
         fill(ref)
-        assert REVISIONS == [1]
+        assert REVISIONS == [0]
+        assert ref.get_revision() == 1
 
 
 @pytest.mark.parametrize('fill', REFRESHES.values(), ids = REFRESHES.keys())
-def test_the_revision_is_set_before_the_traits_in_a_refresh(fill):
+def test_the_revision_is_set_after_the_traits_in_a_refresh(fill):
     with TsStore.instance_from_uri('duckdb://'):
         ref = _stored(Filled, 'loaded', v = 1)
         assert ref.v == 1
-        with BTP.create_root():     #-- as another process would: the stored revision moves on
-            stored      = Filled.existing_instance(name = 'loaded')
-            stored.v    = 2
-            stored.save().throw()
-
+        _stored_elsewhere(Filled, 'loaded', v = 2)
         REVISIONS.clear()
         fill(ref)
-        assert REVISIONS == [2]
-        assert ref.v == 2
+        assert REVISIONS == [1]
+        assert (ref.v, ref.get_revision()) == (2, 2)
 
 
 @pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF], ids = ['GRAPH_ON', 'GRAPH_OFF'])
@@ -84,12 +89,12 @@ def test_reload_under_default_cache_of_an_object_still_to_load_fills_it_once(sco
         with scope(), DEFAULT_CACHE():
             assert ref.reload()
 
-        assert REVISIONS == [1]
+        assert len(REVISIONS) == 1
 
 
-@pytest.mark.xfail(reason = 'the revision is set first, so a half-filled object has the stored one: docs/global_cache_plan.md, 0d', strict = True)
 @pytest.mark.parametrize('fill', FILLS.values(), ids = FILLS.keys())
 def test_an_object_whose_fill_raised_is_not_saved_over_the_stored_one(fill, monkeypatch):
+    """The revision is set last: the object counts as loaded, with no w, but not at the stored revision."""
     with TsStore.instance_from_uri('duckdb://'):
         ref = _stored(HalfFilled, 'half', v = 1, w = 2)
         monkeypatch.setattr(HalfFilled, 'readable', False)
@@ -97,6 +102,23 @@ def test_an_object_whose_fill_raised_is_not_saved_over_the_stored_one(fill, monk
             fill(ref)
 
         monkeypatch.undo()
-        ref.save()      #-- accepted today: the object counts as loaded, at the stored revision, with no w
+        ref.save()      #-- refused
         with BTP.create_root():
             assert HalfFilled.existing_instance(name = 'half').w == 2
+
+
+@pytest.mark.parametrize('fill', REFRESHES.values(), ids = REFRESHES.keys())
+def test_an_object_whose_refresh_raised_is_not_saved_over_the_stored_one(fill, monkeypatch):
+    """It keeps the revision it had, with the new v and the old w."""
+    with TsStore.instance_from_uri('duckdb://'):
+        ref = _stored(HalfFilled, 'half', v = 1, w = 2)
+        assert ref.w == 2
+        _stored_elsewhere(HalfFilled, 'half', v = 10, w = 20)
+        monkeypatch.setattr(HalfFilled, 'readable', False)
+        with pytest.raises(Exception, match = 'w cannot be read'):
+            fill(ref)
+
+        monkeypatch.undo()
+        ref.save()      #-- refused
+        with BTP.create_root():
+            assert HalfFilled.existing_instance(name = 'half').w == 20

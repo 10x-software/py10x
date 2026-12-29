@@ -585,8 +585,8 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
 void BTraitable::fill(XCache* cache, const py::object& rev, const py::dict& serialized_data) {
     const ProcLock lock(cache->mutex());
     const OriginCacheScope scope(cache);
-    set_revision(rev);
     deserialize_traits(serialized_data);
+    set_revision(rev);      //-- last: if a trait raises, the object does not pass for the stored one, and save() does not write it over that
 }
 
 py::dict BTraitable::serialize_traits() {
