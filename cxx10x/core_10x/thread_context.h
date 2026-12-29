@@ -17,7 +17,6 @@
 class ThreadContext;
 
 using TraitableProcessorStack  = StackableContext<BTraitableProcessor>;
-using CacheStack               = StackableContext<XCache>;
 using ContextByThread = std::unordered_map<std::thread::id, ThreadContext*>;
 
 class ThreadContext {
@@ -27,7 +26,6 @@ public:
 private:
     std::thread::id             m_tid;
     TraitableProcessorStack     m_traitable_proc_stack;
-    CacheStack                  m_cache_stack;
     XCache*                     m_default_cache = nullptr;      //-- this thread's own, created on first use
     BTraitableProcessor*        m_default_proc  = nullptr;      //-- this thread's own, created on first use
     unsigned                    m_flags = 0;
@@ -118,27 +116,6 @@ public:
             free_at_thread_end();
         }
         return context.m_default_cache;
-    }
-
-    static XCache* current_cache() {
-        auto &context = current_context();
-        auto cache = context.m_cache_stack.top();
-        if(!cache) {
-            cache = default_cache();
-            context.m_cache_stack.push(cache);
-        }
-
-        return cache;
-    }
-
-    static void cache_push(XCache* cache) {
-        auto &context = current_context();
-        context.m_cache_stack.push(cache);
-    }
-
-    static XCache* cache_pop() {
-        auto &context = current_context();
-        return context.m_cache_stack.pop();
     }
 
     static void traitable_proc_push(BTraitableProcessor* proc) {

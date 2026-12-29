@@ -180,8 +180,8 @@ two of them one by one. Now `BTraitable::fill` does the fill for all three.
     stack (`ThreadContext::current_cache()`). That is not always the cache the write goes to, the current processor's:
     the two differ under a processor on a cache that is neither its own nor its parent's, e.g. `DEFAULT_CACHE()` in a
     scope with its own cache. A `reload()` there, of an object still to load in the default cache, filled that cache
-    twice. Now `_reload` asks the current processor's cache. Nothing reads the thread's cache stack any more:
-    `ThreadContext::current_cache()`, `cache_push()` and `cache_pop()` are left in place, to remove.
+    twice. Now `_reload` asks the current processor's cache. Nothing read the thread's cache stack any more, so it is
+    removed (2026-12-29): `ThreadContext::current_cache()`, `cache_push()` and `cache_pop()`.
 
 ### 0e. `is_set()` looks for a node as `get_value` does (built)
 

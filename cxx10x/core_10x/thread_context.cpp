@@ -26,7 +26,6 @@ void ThreadContext::end_of_thread() {
 
     auto& context = current_context();
     while (context.m_traitable_proc_stack.pop()) {}
-    while (context.m_cache_stack.pop()) {}
 
     const auto proc  = std::exchange(context.m_default_proc, nullptr);
     const auto cache = std::exchange(context.m_default_cache, nullptr);

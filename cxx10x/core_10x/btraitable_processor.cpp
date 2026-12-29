@@ -265,9 +265,6 @@ void BTraitableProcessor::export_nodes() const {
 
 void BTraitableProcessor::begin_using() {
     check_thread();
-    if (const auto cache = own_cache())
-        ThreadContext::cache_push(cache);
-
     ThreadContext::traitable_proc_push(this);
 }
 
@@ -275,9 +272,6 @@ void BTraitableProcessor::end_using() const {
     auto tp = ThreadContext::traitable_proc_pop();
     if (tp != this)
         throw py::value_error(py::str("Mismanaged XControl block"));
-
-    if (own_cache())
-        ThreadContext::cache_pop();
 }
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait) const {
