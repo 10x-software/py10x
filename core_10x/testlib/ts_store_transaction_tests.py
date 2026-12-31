@@ -151,6 +151,18 @@ class TestSaveIfChanged:
         for coll_name in coll_names:
             ts_instance.delete_collection(coll_name)
 
+    def test_save_if_changed_does_not_take_a_lazy_load_for_a_change(self, data):
+        a, _    = data()
+        a.value = 1
+        a.save().throw()
+        cls, coll_name, i = a.__class__, a._collection_name, a.i
+        a.evict_from_cache()
+
+        ref = cls.existing_instance(i = i, _collection_name = coll_name)   #-- not loaded yet
+        with SaveIfChanged(auto_save = False) as tracker:
+            assert ref.value == 1       #-- loaded here, under the tracker
+            assert tracker.tracked_objects() == []
+
     def test_save_if_changed_filters_by_classes(self, data, with_transactions):  # noqa: F811
         a, b = data()
 
@@ -570,6 +582,40 @@ class TestSaveIfChanged:
             assert tracker.tracked_objects() == [a]  # tracked by the kernel ...
 
         assert A.collection(colls[A]).count() == 0  # ... but filtered out by save()
+
+    @pytest.fixture
+    def with_setters(self, ts_instance):
+        class S(Traitable, custom_collection = True):
+            i: int      = T(T.ID)
+            label: str  = T()
+            value: int  = T()
+
+            def i_set(self, trait, value) -> RC:
+                self.label = f'#{value}'    #-- an ID trait's setter that fills another trait
+                return self.raw_set_trait_value(trait, value)
+
+            def value_set(self, trait, value) -> RC:
+                return RC(False, 'value must not be negative') if value < 0 else self.raw_set_trait_value(trait, value)
+
+        coll = f'save_if_changed#s#{uuid7().hex}'
+        with ts_instance:
+            S(i = 1, value = 1, _collection_name = coll, _replace = True).save().throw()
+            yield S, coll
+
+        ts_instance.delete_collection(coll)
+
+    def test_save_if_changed_does_not_track_a_stored_object_that_is_only_constructed(self, with_setters):
+        S, coll = with_setters
+        with SaveIfChanged(auto_save = False) as tracker:
+            S(i = 1, _collection_name = coll)   #-- what its ID setter sets is not a change
+            assert tracker.tracked_objects() == []
+
+    def test_save_if_changed_does_not_track_an_object_whose_construction_fails(self, with_setters):
+        S, coll = with_setters
+        with SaveIfChanged(auto_save = False) as tracker:
+            with pytest.raises(ValueError, match = 'must not be negative'):
+                S(i = 1, label = 'half', value = -1, _collection_name = coll, _update = True)   #-- label is set, then value fails
+            assert tracker.tracked_objects() == []
 
     @pytest.fixture
     def owner(self, ts_instance):

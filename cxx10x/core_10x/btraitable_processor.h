@@ -6,6 +6,7 @@
 
 #include <deque>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -240,6 +241,23 @@ protected:
     virtual py::object      do_raw_set_trait_value(BTraitable* obj, const BTrait* trait, const py::object& value, const py::args& args) const = 0;
 
     virtual py::dict        do_find_dependencies(BTraitable* obj, const BTrait* trait, const py::dict& inputs_spec) const;
+};
+
+//-- What follows runs under a processor on a given cache, mostly an object's origin cache: what it reads, makes or loads
+//-- is there, whatever the current scope.
+class PY10X_API OriginCacheScope {
+    std::optional<BTraitableProcessor::Use> m_use;
+
+public:
+    //-- with the current processor's flags; none is entered if the current processor is on that cache already
+    explicit OriginCacheScope(XCache* cache);
+
+    //-- always a processor of its own, with these flags: a tracker on the same cache sees nothing of what runs under it.
+    //-- A lazy load needs it (not a change, and in debug mode only if the reference was made in it), and so does initialize()
+    OriginCacheScope(XCache* cache, unsigned flags);
+
+    OriginCacheScope(const OriginCacheScope&)               = delete;
+    OriginCacheScope& operator=(const OriginCacheScope&)    = delete;
 };
 
 /// Processor that delegates to a parent and tracks BTraitable objects on which set_value was called (ID traits excluded),

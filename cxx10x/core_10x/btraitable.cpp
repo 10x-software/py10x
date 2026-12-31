@@ -34,10 +34,8 @@ OriginScope::OriginScope(const BTraitable* obj) {
     if (!obj->my_class()->is_scenario_result())
         return;     //-- all that any other object pays
 
-    const auto proc = ThreadContext::current_traitable_proc();
-    const auto origin = obj->origin_cache();
-    if (origin != proc->cache() && proc->cache()->in_scenario())
-        m_use.emplace(BTraitableProcessor::create_with_cache(origin, proc->flags()), true);
+    if (ThreadContext::current_traitable_proc()->cache()->in_scenario())
+        m_scope.emplace(obj->origin_cache());
 }
 
 //======================================================================================================================
@@ -129,7 +127,7 @@ py::object BTraitable::lazy_load_if_needed() {
 
     //-- in debug mode only if made in it and still in it: one made outside loads as it would there
     const auto debug = flags & ThreadContext::current_traitable_proc()->flags() & BTraitableProcessor::DEBUG;
-    auto use = BTraitableProcessor::Use(BTraitableProcessor::create_with_cache(origin_cache(), debug), true);
+    const OriginCacheScope scope(origin_cache(), debug);
     clear_lazy_load_flags(flags);
     const auto serialized_data = _reload(flags & XCache::LOAD_REV_ONLY);
     set_lazy_load_flags(flags & BTraitableProcessor::DEBUG); // -- only keep the debug flag, if set
@@ -208,7 +206,8 @@ void BTraitable::initialize(const py::dict& trait_values, const bool replace_exi
                 return;
         }
 
-        auto use = BTraitableProcessor::Use(BTraitableProcessor::create_with_cache(origin_cache(), current->flags()), true);
+        //-- always a processor of its own: a tracker on the same cache hears of the object once, in post_initialize()
+        const OriginCacheScope scope(origin_cache(), current->flags());
         const auto proc = ThreadContext::current_traitable_proc();
 
         //-- setting trait values (not calling set_values() for performance reasons and throwing immediately on error

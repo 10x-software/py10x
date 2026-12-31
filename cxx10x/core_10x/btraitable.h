@@ -68,7 +68,7 @@ class BTraitable;
 
 //-- inside a Scenario, a ScenarioResult lives in its origin cache only: an operation on it runs there
 class OriginScope {
-    std::optional<BTraitableProcessor::Use> m_use;
+    std::optional<OriginCacheScope> m_scope;
 
 public:
     PY10X_API explicit OriginScope(const BTraitable* obj);
