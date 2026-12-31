@@ -21,8 +21,6 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
   `LOAD_REQUIRED` is read. `load()` and `load_many()` load an object that is still to load in its origin cache.
   `existing_instance()` sets the ID values of its lookup in the origin cache. `id_trait_values()` and `morph()` read an
   object's ID traits as a read does, in the caches above too.
-- A class parameter `global_cache = True` replaces `default_cache = True`, with no alias. In phase 0 it is the name only:
-  the objects stay on the default cache.
 - An `EVAL_ONCE` getter runs in its object's origin cache. This is a general fix to `EVAL_ONCE`, not related to the global
   cache: before, the getter ran under the processor that read the trait first, so its value could hold an object of that
   scope.
@@ -30,10 +28,6 @@ prototyping phase 1, the parameter's new name, and the `EVAL_ONCE` getter change
 **Planned in phase 0, not built.** One function fills an object from what the store returned, for the lazy load,
 `reload()`, `load()` and `load_many()`. It is given the cache to fill and holds that cache's `XCache::mutex()`: the
 origin cache for an object still to load, the current cache for a refresh. The revision is set before the traits.
-
-**Planned in phase 0, not built (IAP, 2026-12-24).** One definition of the node a read uses: the get takes the trait
-processor's `find_node`, which `is_set()`, `is_valid()` and `id_trait_values()` use already. No test of a trait's flag in
-a get, and no change of behavior (the plan's 0i).
 
 **Decided for phase 0 by IAP and AMD, 2026-12-21, and built.** `is_set()` below an object's scope was a bug: it looked
 in the current cache only, and an imported node didn't count as set, so in a scope with its own cache it was false for
@@ -43,9 +37,6 @@ origin cache), and so does `is_valid()`; a value set above, imported when it is 
 object's scope. Both load a lazy reference first, as a read does, so an ID trait can't be changed before its object is
 loaded either. A scope below one on the graph now sees a value as that scope does, changed in place there included: it
 follows from the `is_set()` fix.
-
-**Decided for phase 0 by IAP, 2026-12-21, and built.** `is_set()` takes a trait name, as `is_valid()` does, and a new
-`is_trait_set()` takes a trait, as `is_trait_valid()` does. Every `is_set(trait)` changed.
 
 **Proposed for phase 0 by IAP and AMD, 2026-12-21, not built.** A mutex on every cache, in place of the one kept at the
 top cache (`m_root`), which goes away. The driver is the global cache: it is above every cache of every thread, and with
