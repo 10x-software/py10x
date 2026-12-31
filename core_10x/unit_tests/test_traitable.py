@@ -13,7 +13,7 @@ import pytest
 import uuid6
 from core_10x import trait_definition
 from core_10x.code_samples.person import Person
-from core_10x.exec_control import BTP, CACHE_ONLY, CONVERT_VALUES_OFF, CONVERT_VALUES_ON, DEBUG_OFF, DEBUG_ON, GRAPH_ON, INTERACTIVE
+from core_10x.exec_control import BTP, CACHE_ONLY, CONVERT_VALUES_OFF, CONVERT_VALUES_ON, DEBUG_OFF, DEBUG_ON, GRAPH_OFF, GRAPH_ON, INTERACTIVE
 from core_10x.named_constant import NamedCallable
 from core_10x.package_refactoring import PackageRefactoring
 from core_10x.py_class import PyClass
@@ -1258,6 +1258,20 @@ def test_id_trait_set():
     assert x.x == 1
 
 
+def test_an_id_trait_cannot_be_changed_below_its_objects_scope():
+    class X(Traitable):
+        x: int = RT(T.ID)
+        v: int = RT()
+
+    x = X(x = 1)
+    with GRAPH_ON():
+        with pytest.raises(ValueError, match = "cannot change ID trait value from '1' to '2'"):
+            x.x = 2
+
+        x.v = 5     #-- any other trait: a what-if
+        assert x.x == 1
+
+
 class _SetBelow(Traitable):
     name: str       = RT(T.ID)
     v: int          = RT()
@@ -1268,6 +1282,51 @@ class _SetBelow(Traitable):
         return 7
 
 
+class _SetBelowGlobal(_SetBelow, global_cache = True): ...
+
+
+@pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF, INTERACTIVE, Scenario], ids = ['GRAPH_ON', 'GRAPH_OFF', 'INTERACTIVE', 'Scenario'])
+def test_is_set_and_is_valid_in_a_scope_with_its_own_cache_see_what_a_get_would(scope):
+    obj = _SetBelow(name = 'a', v = 1, _replace = True)
+    with GRAPH_ON():
+        assert obj.computed == 7        #-- computed above the scope: a get there computes it again
+        with scope():
+            assert obj.is_set('v') and obj.is_valid('v')        #-- set above
+            assert obj.v == 1
+            assert obj.is_set('v') and obj.is_valid('v')        #-- and read here: on the graph, an imported copy
+            assert not obj.is_set('items') and not obj.is_valid('items')
+            assert not obj.is_set('computed') and not obj.is_valid('computed')
+
+            obj.invalidate_value('v')                       #-- invalid here, still set above
+            assert not obj.is_set('v') and not obj.is_valid('v')
+
+            made = _SetBelowGlobal(name = 'b', v = 1, _replace = True)
+            assert made.is_set('v') and made.is_valid('v')      #-- made here, on the default cache above
+
+
+class _Lazy(Traitable):
+    x: int      = T(T.ID)
+    v: int      = T()
+    loads       = 0
+
+    @classmethod
+    def load_data(cls, id):
+        cls.loads += 1
+        return {'_id': id.value, 'x': int(id.value), 'v': 5, '_rev': 1}
+
+    @classmethod
+    def exists_in_store(cls, id):
+        return True
+
+
+def test_is_set_and_is_valid_load_a_lazy_reference_first():
+    lazy = _Lazy(_id = ID('1'))
+    assert _Lazy.loads == 0
+    assert lazy.is_trait_set(_Lazy.trait('v'))
+    assert lazy.is_valid('v')
+    assert _Lazy.loads == 1
+
+
 def test_is_set_takes_a_trait_name_and_is_trait_set_a_trait():
     obj = _SetBelow(name = 'by name', v = 1, _replace = True)
     assert obj.is_set('v') and obj.is_trait_set(_SetBelow.trait('v'))
@@ -1276,6 +1335,29 @@ def test_is_set_takes_a_trait_name_and_is_trait_set_a_trait():
         obj.is_set('nope')
     with pytest.raises(TypeError):
         obj.is_set(_SetBelow.trait('v'))
+
+
+def test_an_id_trait_of_a_lazy_reference_cannot_be_changed():
+    lazy = _Lazy(_id = ID('2'))
+    with pytest.raises(ValueError, match = "cannot change ID trait value from '2' to '3'"):
+        lazy.x = 3
+
+    assert lazy.x == 2
+    assert lazy.v == 5
+
+
+def test_a_nested_scope_sees_its_parent_scopes_value():
+    """A value set above and read in a scope on the graph is a copy of the one above: changed in place there, it is that
+    scope's own, and a scope below sees it as it is there."""
+    obj = _SetBelow(name = 'c', items = [1, 2], _replace = True)
+    with GRAPH_ON():
+        obj.items.append(3)
+        with GRAPH_ON():
+            assert obj.items == [1, 2, 3]
+        with GRAPH_OFF():
+            assert obj.items == [1, 2, 3]
+
+    assert obj.items == [1, 2]
 
 
 def test_reload():

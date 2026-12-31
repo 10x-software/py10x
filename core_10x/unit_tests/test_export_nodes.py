@@ -256,3 +256,30 @@ def test_interactive_invalidation_passes_through_nested_scopes():
     assert outer.value == 5
     accumulator.export_nodes()
     assert outer.value == 0
+
+
+class _Read(Traitable):
+    name: str   = RT(T.ID)
+    items: list = RT()
+    n: int      = RT()
+    calls       = 0
+
+    def n_get(self) -> int:
+        type(self).calls += 1
+        return len(self.items)
+
+
+def test_a_value_only_read_in_a_staging_scope_is_not_exported():
+    """It is a copy of the parent's: sent up, it would replace the parent's value, and what was computed from it."""
+    with INTERACTIVE():
+        obj     = _Read(name = 'read', items = [1, 2], _replace = True)
+        items   = obj.items
+        assert obj.n == 2
+        calls = _Read.calls
+        with INTERACTIVE() as staging:
+            assert obj.items == [1, 2]
+            staging.export_nodes()
+
+        assert obj.items is items
+        assert obj.n == 2
+        assert _Read.calls == calls

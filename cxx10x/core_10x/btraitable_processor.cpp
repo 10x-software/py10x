@@ -282,25 +282,25 @@ void BTraitableProcessor::end_using() const {
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait);
+    const auto node = trait->proc()->find_node(this, obj, trait);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_valid(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait, args);
+    const auto node = trait->proc()->find_node(this, obj, trait, args);
     return node != nullptr && node->is_valid();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait);
+    const auto node = trait->proc()->find_node(this, obj, trait);
     return node != nullptr && node->is_set();
 }
 
 bool BTraitableProcessor::is_set(const BTraitable* obj, const BTrait* trait, const py::args& args) const {
     ProcLock lock(mutex());
-    const auto node = cache()->find_node(obj->tid(), trait, args);
+    const auto node = trait->proc()->find_node(this, obj, trait, args);
     return node != nullptr && node->is_set();
 }
 
