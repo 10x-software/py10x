@@ -621,10 +621,10 @@ def test_debug_load_needs_both_modes(created_in_debug, loaded_in_debug):
         assert load_calls == ({'1': 1, '2': 1} if created_in_debug and loaded_in_debug else {'1': 1})
 
 
-def test_default_cache_traitable():
-    """default_cache=True: identity / init kwargs on default_cache; later writes use the current cache."""
+def test_global_cache_traitable():
+    """global_cache=True: an object is made on the default cache, with what it is created with; a value set afterwards stays in the scope that sets it."""
 
-    class G(Traitable, default_cache = True):
+    class G(Traitable, global_cache = True):
         x: int = RT(T.ID)
         v: int = RT()
 
@@ -632,14 +632,14 @@ def test_default_cache_traitable():
         x: int = RT(T.ID)
         v: int = RT()
 
-    assert G.s_default_cache
-    assert G.s_bclass.is_default_cache()
-    assert not L.s_default_cache
+    assert G.s_global_cache
+    assert G.s_bclass.is_global_cache()
+    assert not L.s_global_cache
 
     class G2(G):
         pass
 
-    assert G2.s_default_cache
+    assert G2.s_global_cache
 
     G(x = 1, v = 10, _replace = True)
     L(x = 1, v = 10, _replace = True)

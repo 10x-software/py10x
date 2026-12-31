@@ -1,6 +1,6 @@
 """One stored object referenced from two holders that live in different caches.
 
-`Conv` lives in the graph, `Owner` (when it is default_cache) in the default cache, and both hold a lazy reference to the
+`Conv` lives in the graph, `Owner` (when its class is global_cache) in the default cache, and both hold a lazy reference to the
 same `Cal`. Each reference gets the cache of its holder, so `Cal` is known in both. It must be loaded from the store once,
 and a getter that reads it through both holders must not be invalidated while it runs.
 """
@@ -43,13 +43,13 @@ class Reader(Traitable):
         return self.first + len(Conv(name = self.name).cal._days)
 
 
-class CalDC(Cal, default_cache = True): ...
+class CalDC(Cal, global_cache = True): ...
 
 
-class OwnerDC(Owner, default_cache = True): ...
+class OwnerDC(Owner, global_cache = True): ...
 
 
-class OwnerOfCalDC(Owner, default_cache = True):
+class OwnerOfCalDC(Owner, global_cache = True):
     cal: CalDC = T()
 
 
