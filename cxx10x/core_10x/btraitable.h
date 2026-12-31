@@ -425,7 +425,8 @@ public:
 
     py::object          morph(bool ignore_unknown_traits, const py::kwargs& override_id_traits);
 
-    static py::object   deserialize_object(const BTraitableClass* cls, const py::object& coll_name, const py::dict& serialized_data, bool reload = true);
+    //-- stored: the data is what the store holds for the object now; false for any other, e.g. a history record's
+    static py::object   deserialize_object(const BTraitableClass* cls, const py::object& coll_name, const py::dict& serialized_data, bool reload = true, bool stored = true);
     virtual void        deserialize_traits(const py::dict& trait_values);
     static py::object   deserialize_nx(const BTraitableClass* cls, const py::dict& serialized_data);
     py::object          _reload(const bool rev_only = false);

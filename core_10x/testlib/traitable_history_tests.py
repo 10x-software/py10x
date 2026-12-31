@@ -588,6 +588,25 @@ class TestTraitableHistory:
         assert historical_person.name == 'John Doe'
         assert historical_person == person  # person's trait values also get updated due to shared cache
 
+    def test_as_of_in_a_scope_with_its_own_cache_leaves_the_stored_object_above(self, test_store, clock_freezer):
+        """A history record is not what the store holds: an object still to load above is loaded there from the store."""
+        person      = PersonTraitable()
+        person.name = 'As Of Below'
+        person.age  = 30
+        person.save()
+        initial_time    = clock_freezer.utcnow()
+        person.age      = 31
+        person.save()
+        person_id = person.id()
+        person.evict_from_cache()
+
+        above = PersonTraitable.existing_instance_by_id(person_id)  #-- known above, not loaded yet
+        with GRAPH_ON():
+            assert PersonTraitable.as_of(person_id, initial_time).age == 30
+
+        assert above.age == 31
+        assert above._rev == 2
+
     def test_load_many_with_as_of(self, test_store, clock_freezer):
         """Test loading multiple traitables as of a specific time."""
 
