@@ -82,6 +82,26 @@ class Stored(Traitable):
         return super().load_data(id)
 
 
+class ReadsLate(Traitable):
+    name: str   = RT(T.ID)
+    value: int  = RT()
+
+    def value_get(self) -> int:
+        GETTER_INSIDE.set()
+        time.sleep(0.2)     #-- B's thread calls reload() meanwhile, and waits for this getter
+        return Stored.existing_instance(name = self.name).price     #-- loads the reference
+
+
+class SlowToFill(Traitable):
+    name: str   = T(T.ID)
+    price: int  = T()
+
+    def deserialize_traits(self, trait_values):
+        FILL_INSIDE.set()
+        time.sleep(0.2)     #-- B's thread gets the GIL and tries to read meanwhile
+        super().deserialize_traits(trait_values)
+
+
 class Tracked:
     def __del__(self):
         RELEASED.set()
@@ -92,13 +112,15 @@ class Holder(Traitable):
     payload: list   = RT()
 
 
-A_INSIDE    = threading.Event()
-ORDER       = []
-SLOW_INSIDE = threading.Event()
-BLOCK_OPEN  = threading.Event()
-BLOCK_ORDER = []
-LOAD_INSIDE = threading.Event()
-RELEASED    = threading.Event()
+A_INSIDE        = threading.Event()
+ORDER           = []
+SLOW_INSIDE     = threading.Event()
+BLOCK_OPEN      = threading.Event()
+BLOCK_ORDER     = []
+LOAD_INSIDE     = threading.Event()
+RELEASED        = threading.Event()
+FILL_INSIDE     = threading.Event()
+GETTER_INSIDE   = threading.Event()
 
 
 def run_in_threads(*fs) -> list:
@@ -303,6 +325,82 @@ def test_a_lazy_load_in_one_thread_serves_another(ts_instance, request):
         assert run_in_threads(read_first, read_second) == [5, 5]
 
     assert CALLS[name] == 1
+
+
+def test_a_reload_in_one_thread_holds_off_another(ts_instance, request):
+    """reload() starts the load of a lazy reference outside any read or write: it holds the same mutex as they do."""
+    name = request.node.name
+    with ts_instance:
+        with BTP.create_root():
+            Stored(name = name, price = 5, _update = True).save().throw()
+
+        with GRAPH_ON(share = name):
+            stored = Stored.existing_instance(name = name)
+
+        CALLS[name] = 0
+        LOAD_INSIDE.clear()
+
+        def reload():
+            with BTP.get_shared(name):
+                return stored.reload()
+
+        def read():
+            assert LOAD_INSIDE.wait(TIMEOUT)
+            with BTP.get_shared(name):
+                return stored.price     #-- not the default: it waits for the load
+
+        assert run_in_threads(reload, read) == [True, 5]
+
+    assert CALLS[name] == 1
+
+
+def test_a_reload_that_waited_for_another_threads_load_succeeds(ts_instance, request):
+    """reload() reads the load flag under the mutex: a load made while it waited is not taken for nothing in the store."""
+    name = request.node.name
+    with ts_instance:
+        with BTP.create_root():
+            Stored(name = name, price = 5, _update = True).save().throw()
+
+        with GRAPH_ON(share = name):
+            stored = Stored.existing_instance(name = name)
+
+        CALLS[name] = 0
+        GETTER_INSIDE.clear()
+
+        def read():
+            with BTP.get_shared(name):
+                return ReadsLate(name = name).value
+
+        def reload():
+            assert GETTER_INSIDE.wait(TIMEOUT)
+            with BTP.get_shared(name):
+                return stored.reload()
+
+        assert run_in_threads(read, reload) == [5, True]
+
+
+def test_a_load_in_one_thread_holds_off_another(ts_instance, request):
+    """load() fills the object outside any read or write: another thread doesn't read it half-filled."""
+    name = request.node.name
+    with ts_instance:
+        with BTP.create_root():
+            SlowToFill(name = name, price = 5, _update = True).save().throw()
+
+        with GRAPH_ON(share = name):
+            stored = SlowToFill.existing_instance(name = name)
+
+        FILL_INSIDE.clear()
+
+        def load():
+            with BTP.get_shared(name):
+                return SlowToFill.load(stored.id()).price
+
+        def read():
+            assert FILL_INSIDE.wait(TIMEOUT)
+            with BTP.get_shared(name):
+                return stored.price
+
+        assert run_in_threads(load, read) == [5, 5]
 
 
 def test_a_thread_off_graph_has_its_own_default_cache():

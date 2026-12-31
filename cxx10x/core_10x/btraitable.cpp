@@ -117,6 +117,9 @@ void BTraitable::take_place(BTraitable* holder, const BTrait* trait, const bool 
 }
 
 py::object BTraitable::lazy_load_if_needed() {
+    //-- LOAD_REQUIRED is cleared before the values are set. So the origin cache's mutex is held for the whole load, and taken
+    //-- before the flag is read: a thread that finds it cleared has waited for the values.
+    const ProcLock lock(origin_cache()->mutex());
     const auto flags = lazy_load_flags();
 
     if (!(flags & XCache::LOAD_REQUIRED))
@@ -553,6 +556,8 @@ py::object BTraitable::deserialize_object(const BTraitableClass *cls, const py::
     const auto py_obj = cls->from_id(id);
     const auto rev = cls->get_field(serialized_data, BNucleus::REVISION_TAG());
     const auto obj = py_obj.cast<BTraitable*>();
+    //-- LOAD_REQUIRED is cleared before the values are set: under the origin cache's mutex no other thread sees the object in between
+    const ProcLock lock(obj->origin_cache()->mutex());
     obj->clear_lazy_load_flags(XCache::LOAD_REQUIRED_MUST_EXIST);
     obj->deserialize_traits(serialized_data);
     obj->set_revision(rev);
@@ -619,6 +624,9 @@ void BTraitable::deserialize_traits(const py::dict& trait_values) {
 
 py::object BTraitable::_reload(const bool rev_only) {
     if (const auto cls = my_class(); cls->may_exist_in_store() && m_tid.is_valid()) {
+        //-- taken before the flag is read, as in lazy_load_if_needed(): while that waits for the mutex, another thread's load
+        //-- clears the flag, and it would return nothing, as for an object that is not in the store
+        const ProcLock lock(origin_cache()->mutex());
         const auto needs_lazy_load = lazy_load_flags() & XCache::LOAD_REQUIRED;
         const auto loaded_data = needs_lazy_load ? lazy_load_if_needed() : cls->load_data(id());
         if (loaded_data.is_none())
