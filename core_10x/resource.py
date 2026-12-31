@@ -10,53 +10,17 @@ from typing import Self
 
 from core_10x.global_cache import standard_key
 
-#-- TODO: move to attic
-# class ResourceRequirements:
-#     def __init__(self, resource_type, *args, **kwargs):
-#         self.domain = None
-#         self.category: str = None
-#         self.resource_type = resource_type
-#         self.args = args
-#         self.kwargs = kwargs
-#
-#
-# class ResourceBinding:
-#     def __init__(
-#         self, _resource_class: type = None, _resource_type: ResourceType = None, _resource_name: str = None, _driver_name: str = None, **kwargs
-#     ):
-#         if _resource_class:
-#             assert issubclass(_resource_class, Resource), f'{_resource_class} is not a subclass of Resource'
-#         else:
-#             if _resource_name:
-#                 _resource_type = ResourceType.instance(_resource_name)
-#             else:
-#                 assert _resource_type and isinstance(_resource_type, ResourceType), '_resource_type must be an instance of ResourceType'
-#
-#             _resource_class = _resource_type.resource_drivers.get(_driver_name)
-#             assert _resource_class, f'Unknown _driver_name {_driver_name}'
-#
-#         self.resource_class = _resource_class
-#         self.kwargs = kwargs
-#
-#
-# R = ResourceBinding
-#
-
-
 class ResourceType:
     s_dir = {}
 
     def __init__(self, name: str):
         xrt = self.s_dir.get(name)
         assert xrt is None, f"Resource type '{name}' has already been created"
-        self.s_dir[name] = xrt
+        self.s_dir[name] = self
 
         self.name               = name
         self.resource_stack     = deque()
         self.resource_drivers   = {}
-
-    # def __call__(self, *args, **kwargs):
-    #     return ResourceRequirements(self, *args, **kwargs)
 
     def __getattr__(self, driver_name: str):
         return self.resource_drivers.get(driver_name)
