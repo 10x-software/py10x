@@ -230,6 +230,9 @@ py::object EvalOnceProc::get_value_off_graph(BTraitableProcessor* proc, BTraitab
     if(node->is_valid())
         return node->value();
 
+    //-- the getter runs in the origin cache too, not in the scope that first reads the trait: this way the EVAL_ONCE value
+    //-- does not depend on the scope where it was first evaluated
+    const OriginCacheScope scope(cache);
     auto value = trait->wrapper_f_get(obj);
     node->assign(value);
     return value;
@@ -241,6 +244,7 @@ py::object EvalOnceProc::get_value_off_graph(BTraitableProcessor* proc, BTraitab
     if(node->is_valid())
         return node->value();
 
+    const OriginCacheScope scope(cache);
     auto value = trait->wrapper_f_get(obj, args);
     node->assign(value);
     return value;
