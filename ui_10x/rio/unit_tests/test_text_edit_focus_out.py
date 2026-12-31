@@ -50,7 +50,7 @@ async def test_text_edit_commits_an_edit_on_focus_out_and_nothing_else() -> None
             await client.execute_js(f'{_TEXTAREA}.focus();')
             await client.execute_js(f'{_TEXTAREA}.blur();')
             await asyncio.sleep(UI_SETTLE_S)
-            assert not obj.is_set(obj.trait('text')), 'focus passing through must not pin the computed value'
+            assert not obj.is_set('text'), 'focus passing through must not pin the computed value'
 
             await client.execute_js(f'{_TEXTAREA}.focus();')
             await client.execute_js(f'{_TEXTAREA}.value = "typed";')

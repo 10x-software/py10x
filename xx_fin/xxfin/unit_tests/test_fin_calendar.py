@@ -19,7 +19,7 @@ def test_save():
         # cal = FinCalendar(name='US')
         cal = FinCalendar.existing_instance(name = 'US')
         assert cal.non_working_days
-        assert cal.is_set(cal.T.non_working_days.trait)
+        assert cal.is_set('non_working_days')
 
         assert cal == FinCalendar.from_str('US|')
 
@@ -28,10 +28,10 @@ def test_adjusted():
     from datetime import date
     from xxcommon.xxcalendar import CalendarAdjustment
 
-    day_of_mourning, columbus_day, made_up = date(2025, 1, 9), date(2025, 10, 13), date(2025, 6, 18)
-    base = FinCalendar(name = 'NYSE')
-    _ = CalendarAdjustment(name = 'TEST', remove_days = [day_of_mourning], add_days = [made_up], _replace = True)
-    adjusted = FinCalendar(name='NYSE', adjusted_for='TEST')
+    day_of_mourning, columbus_day, made_up  = date(2025, 1, 9), date(2025, 10, 13), date(2025, 6, 18)
+    base                                    = FinCalendar(name = 'NYSE')
+    _                                       = CalendarAdjustment(name = 'TEST', remove_days = [day_of_mourning], add_days = [made_up], _replace = True)
+    adjusted                                = FinCalendar(name = 'NYSE', adjusted_for = 'TEST')
     assert set(adjusted.non_working_days) == set(base.non_working_days) - {day_of_mourning} | {made_up}
     assert not base.is_bizday(day_of_mourning) and adjusted.is_bizday(day_of_mourning) and base.is_bizday(columbus_day)
     assert not adjusted.is_bizday(made_up)

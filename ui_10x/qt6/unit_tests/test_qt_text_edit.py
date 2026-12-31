@@ -87,7 +87,7 @@ def test_losing_focus_unedited_leaves_the_value_computed(name) -> None:
         assert widgets[name].hasFocus()
 
         _lose_focus(widgets)
-        assert not obj.is_set(obj.trait(name))
+        assert not obj.is_set(name)
         obj.n = 2
         h.app().processEvents()  #-- the refresh is queued
         assert '2' in widgets[name].to_plain_text()

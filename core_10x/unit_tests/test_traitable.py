@@ -1258,6 +1258,26 @@ def test_id_trait_set():
     assert x.x == 1
 
 
+class _SetBelow(Traitable):
+    name: str       = RT(T.ID)
+    v: int          = RT()
+    items: list     = RT()
+    computed: int   = RT()
+
+    def computed_get(self) -> int:
+        return 7
+
+
+def test_is_set_takes_a_trait_name_and_is_trait_set_a_trait():
+    obj = _SetBelow(name = 'by name', v = 1, _replace = True)
+    assert obj.is_set('v') and obj.is_trait_set(_SetBelow.trait('v'))
+    assert not obj.is_set('items') and not obj.is_trait_set(_SetBelow.trait('items'))
+    with pytest.raises(TypeError, match = 'Unknown trait'):
+        obj.is_set('nope')
+    with pytest.raises(TypeError):
+        obj.is_set(_SetBelow.trait('v'))
+
+
 def test_reload():
     rev = 0
 
@@ -2221,16 +2241,16 @@ def test_selective_post_serialize_skips_hydrate_for_omitted_ts_traits(ts_instanc
         ev = SelectivePostSerializeEv()
         ev.save().throw()
         at = ev.saved_at
-        assert ev.is_set(ev.T.saved_at)
-        assert not ev.is_set(ev.T.saved_by)
+        assert ev.is_set('saved_at')
+        assert not ev.is_set('saved_by')
 
         ev.save().throw()  #-- a newly marked store-side trait is not a change by itself
-        assert not ev.is_set(ev.T.saved_by)
+        assert not ev.is_set('saved_by')
 
         ev.value = 1
         ev.save().throw()
-        assert ev.is_set(ev.T.saved_at)
-        assert ev.is_set(ev.T.saved_by)
+        assert ev.is_set('saved_at')
+        assert ev.is_set('saved_by')
         assert ev.saved_at == at
 
         ev.reload()
