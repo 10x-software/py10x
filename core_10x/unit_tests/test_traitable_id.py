@@ -2,7 +2,8 @@ from datetime import date
 from typing import Any
 
 import pytest
-from core_10x.exec_control import GRAPH_ON, INTERACTIVE
+from core_10x.exec_control import GRAPH_OFF, GRAPH_ON, INTERACTIVE
+from core_10x.scenario import Scenario
 from core_10x.nucleus import Nucleus
 from core_10x.package_refactoring import PackageRefactoring
 from core_10x.traitable import RT, T, Traitable
@@ -489,6 +490,22 @@ def test_id_trait_values_and_morph_of_a_lazy_reference(lazy_reference):
 
         with GRAPH_ON():
             assert lazy_reference().morph(tenor = '10Y').id().value == 'SOFR|10Y'
+
+
+class _Two(Traitable):
+    name: str   = RT(T.ID)
+    kind: str   = RT(T.ID)
+    src: str    = RT(T.ID_LIKE)
+
+
+@pytest.mark.parametrize('scope', [GRAPH_ON, GRAPH_OFF, INTERACTIVE, Scenario], ids = ['GRAPH_ON', 'GRAPH_OFF', 'INTERACTIVE', 'Scenario'])
+def test_id_trait_values_and_morph_of_an_object_made_above(scope):
+    """In a scope with its own cache, the ID traits of an object made above are in the cache above."""
+    obj = _Two(name = 'a', kind = 'k', src = 'feed')
+    with scope():
+        assert obj.id_trait_values() == {'name': 'a', 'kind': 'k', 'src': 'feed'}
+        assert obj.id_trait_values(kind = 'z') == {'name': 'a', 'kind': 'z', 'src': 'feed'}
+        assert obj.morph(kind = 'z').id().value == 'a|z'
 
 
 #----------------------------------------------------------------------------
