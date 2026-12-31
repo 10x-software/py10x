@@ -84,6 +84,30 @@ def test_evicting_from_an_inner_scope_is_refused():
         assert Evictable.existing_instance(name = 'e').value == 1
 
 
+def test_evicting_a_handle_made_in_an_inner_scope_is_refused():
+    with TsStore.instance_from_uri('duckdb://'):
+        Evictable(name = 'g', value = 1, _update = True)
+        with GRAPH_ON():
+            handle = Evictable(name = 'g')
+            with pytest.raises(ValueError, match = 'only in the scope that made it'):
+                handle.evict_from_cache()
+
+
+@pytest.mark.xfail(reason = 'a handle made in a scope that has read the object belongs to that scope: docs/global_cache_plan.md, open issue 4', strict = True)
+def test_evicting_a_handle_made_in_an_inner_scope_that_has_read_the_object_is_refused():
+    with TsStore.instance_from_uri('duckdb://'):
+        outer = Evictable(name = 'h', value = 1, _update = True)
+        with GRAPH_ON():
+            outer.value = 5     #-- a what-if: this scope knows the object now
+            handle      = Evictable(name = 'h')
+            with pytest.raises(ValueError, match = 'only in the scope that made it'):
+                handle.evict_from_cache()   #-- accepted today: it takes out the what-if, and what was computed from it
+
+            assert outer.value == 5
+
+        assert Evictable.existing_instance(name = 'h').value == 1
+
+
 def test_evicting_an_object_with_no_id_is_refused():
     with INTERACTIVE():
         obj = Evictable()
