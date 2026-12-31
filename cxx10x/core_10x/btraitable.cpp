@@ -270,6 +270,10 @@ bool BTraitable::accept_existing(const py::dict& trait_values, const bool ignore
     if (const auto cls = my_class(); !cls->is_id_endogenous())
         return false;
 
+    //-- in the origin cache, as initialize(): for an object of a global_cache class it may not be the current one, and the
+    //-- temporary entry made for the ID values would stay in the current cache, for a later object at the same address
+    const OriginCacheScope scope(origin_cache());
+
     if (BRC rc(set_values(trait_values, ignore_unknown_traits)); !rc)
         throw py::value_error(py::str(rc.error()));
 

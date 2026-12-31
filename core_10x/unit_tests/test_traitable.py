@@ -681,6 +681,32 @@ def test_global_cache_traitable():
     assert L(x = 3).v is XNone
 
 
+def test_existing_instance_of_a_global_cache_class_leaves_nothing_in_the_current_scope():
+    """The ID values of a lookup are set in the cache the object is looked for in. Left in the current one, those of a lookup
+    that found nothing were taken by a later one, made at the same address, for an ID trait it did not give."""
+
+    class G(Traitable, global_cache = True):
+        name: str   = T(T.ID)
+        kind: str   = T(T.ID)
+        v: int      = T()
+
+        def kind_get(self) -> str:
+            return 'usual'
+
+        @classmethod
+        def exists_in_store(cls, id):
+            return id.value == 'two|usual'
+
+        @classmethod
+        def load_data(cls, id):
+            return dict(_id = id.value, _rev = 1, name = 'two', kind = 'usual', v = 5)
+
+    with GRAPH_ON():
+        for _ in range(200):    #-- the address is taken again about every other time
+            assert G.existing_instance(name = 'two', kind = 'unusual', _throw = False) is None
+            assert G.existing_instance(name = 'two').v == 5
+
+
 def test_trait_methods():
     class A(Traitable):
         s_default_trait_factory = T
